@@ -1,7 +1,7 @@
 import { apply, childDiagram, occurrenceById, occurrencesOn, type ProjectDocument } from "@diagramble/model";
 import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
@@ -253,6 +253,62 @@ describe("opening a menu", () => {
     await expect.element(status()).toHaveTextContent(LINK_PROMPT);
   });
 
+  test("a menu opened from the keyboard, with no contextmenu after it, leaves a later Menu key press in a text field alone", async () => {
+    await show();
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      await focusOn(groom());
+      await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+      await expect.element(menu()).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(menu()).not.toBeInTheDocument();
+      field.focus();
+      const sent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window });
+      expect(field.dispatchEvent(sent)).toBe(true);
+    } finally {
+      field.remove();
+    }
+  });
+
+  test("the contextmenu a browser sends after the keys of a menu opened from the keyboard is swallowed", async () => {
+    await show();
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      await focusOn(groom());
+      await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+      await expect.element(menu()).toBeVisible();
+      const sent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window });
+      expect(field.dispatchEvent(sent)).toBe(false);
+    } finally {
+      field.remove();
+    }
+  });
+
+  test("a long press still waiting for its lift when the canvas unmounts leaves no listener on the page", async () => {
+    await show();
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    try {
+      const at = emptySpot();
+      touch("pointerdown", at);
+      await expect.element(menu(), { timeout: 1500 }).toBeVisible();
+      root.unmount();
+      // The listeners this canvas added and did not take off again, by type.
+      const live = (name: string) => {
+        const kept = new Set(added.mock.calls.filter(([type]) => type === name).map(([, listener]) => listener));
+        for (const [type, listener] of removed.mock.calls) if (type === name) kept.delete(listener);
+        return kept.size;
+      };
+      expect(live("pointerup")).toBe(0);
+      expect(live("pointercancel")).toBe(0);
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+    }
+  });
+
   test("a right-click or a long press inside a dialog the canvas opened opens no canvas menu", async () => {
     await show();
     rightClick(centre(groom().element()));
@@ -491,7 +547,7 @@ describe("a symbol's menu items", () => {
     rightClick(centre(groom().element()));
     await item("Move").click();
     await expect.element(status()).toHaveTextContent(
-      "Click where Process 2 Groom Pet goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.",
+      "Click where process 2 Groom Pet goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.",
     );
     await expect.element(page.getByRole("radio", { name: "Move" })).toBeChecked();
     const box = pane().getBoundingClientRect();

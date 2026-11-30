@@ -284,6 +284,8 @@ export function DiagramCanvas({
 
   // A menu opened by a key or a long press may be followed by the browser's own contextmenu
   // event, which is the same request: the next one is swallowed, unless a press comes first.
+  // A key press stops it too, so a later Menu key press elsewhere still gets the browser's
+  // menu; the contextmenu that goes with the opening key comes before any later key press.
   const stopSwallowing = useRef<(() => void) | null>(null);
   const swallowNextContextMenu = () => {
     stopSwallowing.current?.();
@@ -292,13 +294,18 @@ export function DiagramCanvas({
       event.stopPropagation();
       stop();
     };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!event.repeat) stop();
+    };
     const stop = () => {
       document.removeEventListener("contextmenu", swallow, true);
       document.removeEventListener("pointerdown", stop, true);
+      document.removeEventListener("keydown", onKey, true);
       stopSwallowing.current = null;
     };
     document.addEventListener("contextmenu", swallow, true);
     document.addEventListener("pointerdown", stop, true);
+    document.addEventListener("keydown", onKey, true);
     stopSwallowing.current = stop;
   };
   useEffect(() => () => stopSwallowing.current?.(), []);
@@ -354,18 +361,26 @@ export function DiagramCanvas({
   useEffect(() => endPress, []);
   // The finger may lift over the menu rather than the canvas, so the lift is heard on the
   // page; soon after it, nothing is swallowed, so no later click from the keyboard is lost.
+  const stopWaitingForLift = useRef<(() => void) | null>(null);
   const swallowNextClick = () => {
+    stopWaitingForLift.current?.();
     swallowClick.current = true;
-    const lifted = () => {
+    const stop = () => {
       document.removeEventListener("pointerup", lifted, true);
       document.removeEventListener("pointercancel", lifted, true);
+      stopWaitingForLift.current = null;
+    };
+    const lifted = () => {
+      stop();
       window.setTimeout(() => {
         swallowClick.current = false;
       }, CLICK_AFTER_LIFT_MS);
     };
     document.addEventListener("pointerup", lifted, true);
     document.addEventListener("pointercancel", lifted, true);
+    stopWaitingForLift.current = stop;
   };
+  useEffect(() => () => stopWaitingForLift.current?.(), []);
   const onPointerDown = (event: PointerEvent) => {
     if (!inCanvas(event.target)) return;
     endPress();

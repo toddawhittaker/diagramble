@@ -296,7 +296,7 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
       case "move":
         setTool("move");
         setMoving({ id: symbol.id, label: symbol.label });
-        setMessage(`Click where ${symbol.label} goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.`);
+        setMessage(`Click where ${kindWord(symbol.kind)} ${label} goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.`);
         return refocus();
       case "remove": {
         const step = removeFromDiagram(latest.current, diagramId, symbol.elementId, [symbol.id], dispatchNoting);
