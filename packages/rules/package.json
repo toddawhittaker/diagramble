@@ -4,13 +4,15 @@
   "type": "module",
   "license": "BUSL-1.1",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run"
   },
   "dependencies": {
-    "@diagramble/model": "*"
+    "@diagramble/model": "*",
+    "zod": "4.6.7"
   }
 }
