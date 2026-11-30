@@ -77,9 +77,9 @@ export const structureWithoutParts = (structureId: string, name: string): Findin
 export const structureInCycle = (structureId: string, name: string): Finding =>
   found("DD-02", "error", [structureId], null, { kind: "data structure", name });
 
-/** DD-03 on a data definition nothing carries or contains. */
-export const definitionUnused = (definitionId: string, name: string): Finding =>
-  found("DD-03", "warning", [definitionId], null, { kind: "data definition", name });
+/** DD-03 on a data definition nothing carries or contains; `kind` is the definition's own kind. */
+export const definitionUnused = (definitionId: string, name: string, kind: "data element" | "data structure"): Finding =>
+  found("DD-03", "warning", [definitionId], null, { kind, name });
 
 /** BAL-01 on a parent input whose parts are missing on the child diagram. */
 export const inputMissing = (

@@ -127,9 +127,9 @@ export const caseB: Case[] = [
     commands: [...caseBBase, { type: "setComposition", args: { structureId: "ds-visit-details", components: [] } }],
     findings: [
       structureWithoutParts("ds-visit-details", "Visit Details"),
-      definitionUnused("el-pet-name", "Pet Name"),
-      definitionUnused("el-preferred-date", "Preferred Date"),
-      definitionUnused("el-reason-for-visit", "Reason for Visit"),
+      definitionUnused("el-pet-name", "Pet Name", "data element"),
+      definitionUnused("el-preferred-date", "Preferred Date", "data element"),
+      definitionUnused("el-reason-for-visit", "Reason for Visit", "data element"),
     ],
   },
 ];
