@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { describeFinding, describeWith, type Finding, type RuleDefinition } from "./finding.ts";
+import { describeFinding, describeWith, quoteName, type Finding, type RuleDefinition } from "./finding.ts";
 
 const rule = (message: string, reason = "", fix = ""): RuleDefinition => ({
   id: "T-01", defaultSeverity: "error", message, reason, fix, check: () => [],
@@ -41,6 +41,22 @@ describe("describeWith (SPEC.md section 5.1)", () => {
     expect(text.message).toBe("Look. The unnamed item is next to the unnamed process and the unnamed item!");
   });
 
+  test("an unnamed end reads with its own kind, from the value named after its placeholder", () => {
+    const text = describeWith(
+      rule("From {childEnd} to {parentEnd}, {process} and {data}."),
+      finding({ childEnd: "", childEndKind: "external entity", parentEnd: " ", parentEndKind: "data store", process: "" , data: "" }),
+    );
+    expect(text.message).toBe(
+      "From the unnamed external entity to the unnamed data store, the unnamed process and the unnamed data definition.",
+    );
+  });
+
+  test("{item} writes a named item with its kind, and an unnamed one as an unnamed kind", () => {
+    const shows = rule("It shows {item}.");
+    expect(describeWith(shows, finding({ kind: "data store", name: "Orders" })).message).toBe('It shows the data store "Orders".');
+    expect(describeWith(shows, finding({ kind: "data store", name: " " })).message).toBe("It shows an unnamed data store.");
+  });
+
   test("a count of one reads '1 process', other counts '{count} processes'", () => {
     const counted = rule("This diagram has {count} processes. It needs three.", "{count} processes is few.", "Add to the {count} processes.");
     expect(describeWith(counted, finding({ count: 1 }))).toEqual({
@@ -61,5 +77,12 @@ describe("describeWith (SPEC.md section 5.1)", () => {
 describe("describeFinding", () => {
   test("a finding of a rule that does not exist is a mistake in the caller", () => {
     expect(() => describeFinding(finding({}))).toThrow('There is no rule called "T-01".');
+  });
+});
+
+describe("quoteName", () => {
+  test("puts a name in double quotes, and an empty one reads as the unnamed kind", () => {
+    expect(quoteName(" Order ", "data definition")).toBe('"Order"');
+    expect(quoteName("", "data definition")).toBe("the unnamed data definition");
   });
 });

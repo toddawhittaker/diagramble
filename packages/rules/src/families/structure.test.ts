@@ -68,9 +68,17 @@ describe("DFD-10, a data store on the context diagram", () => {
     expect(check("DFD-10", twice).map((f) => f.elementIds)).toEqual([["st-a"], ["st-b"]]);
   });
 
-  test("names an unnamed store as the unnamed data store", () => {
+  test("an unnamed store reads as an unnamed data store", () => {
     const [finding] = check("DFD-10", buildDocument([create, store("st-a", "  ", "d-ctx")]));
-    expect(describeFinding(finding as Finding).message).toBe("The context diagram shows the data store the unnamed data store.");
+    expect(describeFinding(finding as Finding).message).toBe("The context diagram shows an unnamed data store.");
+  });
+
+  test("puts the name in the values without the spaces around it", () => {
+    const padded = buildDocument([create, store("st-a", "Orders", "d-ctx")]);
+    const element = padded.elements["st-a"];
+    if (element === undefined) throw new Error("no store");
+    element.name = " Orders ";
+    expect(check("DFD-10", padded)[0]?.values).toEqual({ kind: "data store", name: "Orders" });
   });
 
   test("stays quiet for a store on the level 0 diagram only", () => {

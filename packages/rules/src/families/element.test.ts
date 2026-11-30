@@ -87,8 +87,8 @@ describe("DFD-01: an item has no name (SPEC.md 5.2)", () => {
     expect(by("p1")).toEqual({ elementIds: ["p1"], diagramId: "d-l0", values: { kind: "process" } });
     expect(by("ee-a")).toEqual({ elementIds: ["ee-a"], diagramId: null, values: { kind: "external entity" } });
     expect(by("st-a")).toEqual({ elementIds: ["st-a"], diagramId: null, values: { kind: "data store" } });
-    expect(by("ds-a")).toEqual({ elementIds: ["ds-a"], diagramId: null, values: { kind: "data definition" } });
-    expect(by("de-a")).toEqual({ elementIds: ["de-a"], diagramId: null, values: { kind: "data definition" } });
+    expect(by("ds-a")).toEqual({ elementIds: ["ds-a"], diagramId: null, values: { kind: "data structure" } });
+    expect(by("de-a")).toEqual({ elementIds: ["de-a"], diagramId: null, values: { kind: "data element" } });
     expect(by("cf-a")).toEqual({ elementIds: ["cf-a"], diagramId: "d-l0", values: { kind: "control flow" } });
   });
 
@@ -131,6 +131,13 @@ describe("DFD-02: two items have the same name (SPEC.md 5.2)", () => {
     expect(findings).toEqual([
       { elementIds: ["de-a", "ds-a"], diagramId: null, values: { kind: "data definition", name: "order" } },
     ]);
+  });
+
+  test("two data structures, or two data elements, are named by their own kind", () => {
+    expect(found("DFD-02", [...start, structure("ds-a", "Order"), structure("ds-b", "ORDER")]).map((f) => f.values.kind))
+      .toEqual(["data structure"]);
+    expect(found("DFD-02", [...start, dataElement("de-a", "Order"), dataElement("de-b", "ORDER")]).map((f) => f.values.kind))
+      .toEqual(["data element"]);
   });
 
   test("covers data stores too", () => {
@@ -347,7 +354,7 @@ describe("DFD-13: an item has no description (SPEC.md 5.2)", () => {
       elementIds: ["p1"], diagramId: "d-l0", values: { kind: "process", name: "Fill" },
     });
     expect(findings.find((f) => f.elementIds[0] === "de-a")).toEqual({
-      elementIds: ["de-a"], diagramId: null, values: { kind: "data definition", name: "Order Date" },
+      elementIds: ["de-a"], diagramId: null, values: { kind: "data element", name: "Order Date" },
     });
   });
 

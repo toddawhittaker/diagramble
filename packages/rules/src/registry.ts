@@ -6,22 +6,14 @@ import { elementRules } from "./families/element.ts";
 import { structureRules } from "./families/structure.ts";
 import type { RuleDefinition } from "./finding.ts";
 
-const FAMILIES = ["DFD", "DD", "BAL"];
+/** The catalogue order of the rules, which is the order findings are listed in. */
+const ORDER = [
+  "DFD-01", "DFD-02", "DFD-03", "DFD-04", "DFD-05", "DFD-06", "DFD-07", "DFD-08", "DFD-09", "DFD-10", "DFD-11",
+  "DFD-12", "DFD-13", "DFD-14", "DFD-15", "DD-01", "DD-02", "DD-03", "BAL-01", "BAL-02", "BAL-03", "BAL-04",
+];
 
-/** Orders rule ids as the catalogue does: DFD-01 to DFD-15, DD-01 to DD-03, BAL-01 to BAL-04. */
 export function compareRuleIds(a: string, b: string): number {
-  const [familyA, numberA] = a.split("-");
-  const [familyB, numberB] = b.split("-");
-  const rank = (family: string | undefined) => {
-    const place = FAMILIES.indexOf(family ?? "");
-    return place === -1 ? FAMILIES.length : place;
-  };
-  const rankA = rank(familyA);
-  const rankB = rank(familyB);
-  if (rankA !== rankB) return rankA - rankB;
-  if (familyA !== familyB) return (familyA ?? "") < (familyB ?? "") ? -1 : 1;
-  const difference = Number(numberA) - Number(numberB);
-  return difference !== 0 && !Number.isNaN(difference) ? difference : a < b ? -1 : a > b ? 1 : 0;
+  return ORDER.indexOf(a) - ORDER.indexOf(b);
 }
 
 export const rules: RuleDefinition[] = [

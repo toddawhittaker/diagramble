@@ -1,6 +1,8 @@
 // Helpers for tests of the rules and of the cases.
 import { apply, emptyDocument, type Command, type ProjectDocument } from "@diagramble/model";
 
+export { quoteName } from "./finding.ts";
+
 /** Builds a document from commands, as a student would; throws on the first refusal. */
 export function buildDocument(commands: Command[]): ProjectDocument {
   let doc = emptyDocument();

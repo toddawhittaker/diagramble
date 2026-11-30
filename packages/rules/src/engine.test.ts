@@ -1,6 +1,6 @@
 import { diagramShowing, type Command, type Id, type ProjectDocument } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
-import { runRules } from "./engine.ts";
+import { compareText, runRules } from "./engine.ts";
 import type { Finding, RuleDefinition } from "./finding.ts";
 import type { Profile } from "./profile.ts";
 import { buildDocument, reverseKeyOrder } from "./testing.ts";
@@ -180,5 +180,12 @@ describe("runRules: findings above the top diagram (SPEC.md sections 3.7 and 5.1
     const doc = withTop("d-l1");
     runRules([counting], doc, {});
     expect(seen).toBe(Object.keys(doc.elements).length);
+  });
+});
+
+describe("compareText", () => {
+  test("orders by code unit, so no locale or map key order enters", () => {
+    expect(["b", "B", "a", "ab", ""].sort(compareText)).toEqual(["", "B", "a", "ab", "b"]);
+    expect(compareText("a", "a")).toBe(0);
   });
 });
