@@ -23,7 +23,7 @@ test("clicking a connection dot and then another symbol adds a data flow", async
   await customer.hover();
   await dot.click();
   await expect(dot).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Click the symbol this flow goes to. Escape cancels.")).toBeVisible();
+  await expect(page.getByText("Click the symbol this flow goes to, or focus it and press Enter. Escape cancels.")).toBeVisible();
 
   // Click the process: the Add a data flow dialog opens on the Carries field.
   await process.click();
