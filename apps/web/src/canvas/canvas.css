@@ -1,11 +1,12 @@
 /* The canvas: Gane and Sarson symbols (docs/mockups/BRIEFS.md section 1.3). The shapes
-   are fixed here; colour, weight and type follow docs/mockups/STYLES.md. System colours
-   keep both light and dark readable until the theme's tokens are applied. */
+   are fixed here; colour, weight and type come from the theme's tokens
+   (docs/mockups/STYLES.md), with system colours where a token is missing. */
 
 .canvas {
-  --canvas-ink: CanvasText;
-  --canvas-paper: Canvas;
-  --canvas-muted: GrayText;
+  --canvas-ink: var(--ink, CanvasText);
+  --canvas-paper: var(--paper, Canvas);
+  --canvas-muted: var(--muted, GrayText);
+  --canvas-select: var(--select, Highlight);
   --canvas-line: 1.5px;
   position: relative;
   block-size: 100%;
@@ -21,12 +22,12 @@
 }
 
 .canvas .react-flow__node:focus-visible {
-  outline: 2px solid Highlight;
+  outline: 2px solid var(--canvas-select);
   outline-offset: 3px;
 }
 
 .canvas .react-flow__node.selected > .symbol {
-  box-shadow: 0 0 0 3px Highlight;
+  box-shadow: 0 0 0 3px var(--canvas-select);
 }
 
 .symbol {
@@ -62,7 +63,7 @@
   align-self: stretch;
   padding: 2px 8px;
   border-block-end: var(--canvas-line) solid var(--canvas-ink);
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--font-mono, ui-monospace, monospace);
 }
 
 .symbol-process .symbol-name {
@@ -85,7 +86,7 @@
 }
 
 .symbol-action[data-focus-visible] {
-  outline: 2px solid Highlight;
+  outline: 2px solid var(--canvas-select);
   outline-offset: 2px;
 }
 
@@ -101,7 +102,7 @@
   place-items: center;
   min-inline-size: 40px;
   border-inline-end: var(--canvas-line) solid var(--canvas-ink);
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--font-mono, ui-monospace, monospace);
 }
 
 .symbol-store .symbol-name {
@@ -158,7 +159,7 @@
 }
 
 .canvas .react-flow__edge:focus-visible .flow-line {
-  stroke: Highlight;
+  stroke: var(--canvas-select);
   stroke-width: 3px;
 }
 
@@ -182,7 +183,7 @@
 }
 
 .zoom-button[data-focus-visible] {
-  outline: 2px solid Highlight;
+  outline: 2px solid var(--canvas-select);
 }
 
 .zoom-level {

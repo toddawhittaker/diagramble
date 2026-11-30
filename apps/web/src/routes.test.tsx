@@ -37,11 +37,12 @@ function topId(store: ReturnType<typeof createStore>): string {
 
 /** The screen a route shows: the placeholder paragraph, apart from the frame's own "Canvas" link. */
 const view = () => page.getByRole("paragraph");
+const canvas = () => page.getByRole("region", { name: "Diagram canvas" });
 
 test("/ redirects to the top diagram's canvas", async () => {
   const { router, store } = open("/");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/diagrams/${topId(store)}`));
-  await expect.element(view()).toHaveTextContent("Canvas");
+  await expect.element(canvas()).toBeVisible();
 });
 
 test("/?course=x redirects to the top diagram and keeps the query string", async () => {
@@ -58,7 +59,7 @@ test("the redirect replaces the history entry, so Back leaves the app's start", 
 
 test("/diagrams/:diagramId is the canvas", async () => {
   open(`/diagrams/${topId(appStore)}`);
-  await expect.element(view()).toHaveTextContent("Canvas");
+  await expect.element(canvas()).toBeVisible();
 });
 
 test("/diagrams/:diagramId/outline is the outline", async () => {
