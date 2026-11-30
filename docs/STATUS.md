@@ -40,6 +40,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   cookie that works inside Canvas's frame, and the course and the person's role recorded
   each launch; `packages/mock-lti` is a mock platform with deliberate defects and a roster
   service for tests, development and the trial (SPEC.md section 1, "Canvas launch").
+- **Epic 6: Canvas and outline.** `apps/web` is a Vite, React and React Router app over a
+  store on the model's session, with a frame, light and dark themes in the Drafting Paper
+  style, a React Flow canvas with a tool strip and a Tidy button, and a keyboard outline
+  that builds a diagram without a pointer; two Playwright tests prove it, and every test in
+  `apps/web` runs in Chromium (SPEC.md sections 3.5 and 12).
 
 ## Open items
 
@@ -57,3 +62,10 @@ that is not a gap in something built goes in a GitHub issue instead.
   proof ran Chromium.
 - The launch Origin rule is proved only against the mock; the first real Canvas
   registration confirms which host posts the launch.
+- Deleting an item shown twice on one diagram takes several undo steps; it needs a compound
+  command in the model.
+- A flow edit is several commands and can stop halfway on a refusal; it needs the same
+  compound command.
+- The colour mode a student chose can flash for one frame on load when it differs from the
+  system's.
+- The app does not reflow below 768 pixels, by decision (SPEC.md section 1, "Screen sizes").

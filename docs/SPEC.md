@@ -54,6 +54,7 @@ this document wins. Section 14 lists the points still open.
 | Flow identity | Separate flow elements, each carrying a shared dictionary definition | See section 3.3 |
 | AI | Agent integration must be possible from the start | See section 7. No AI feature is built in Release 0 |
 | Accessibility | Essential. Students with disabilities must be able to do all their work. The target is the Web Content Accessibility Guidelines (WCAG) 2.2 Level AA | The keyboard outline of section 2 item 5 is the first step. Every screen is held to the target |
+| Screen sizes | The smallest supported screen is a tablet, 768 CSS pixels wide. Phones are not supported, and the web app does not reflow below 768 pixels | WCAG 2.2 criterion 1.4.10 (Reflow, at 320 pixels) is a known, deliberate exception to the Accessibility target. The Release 2 conformance report lists it |
 | Data retention | A requirement before Release 1's live course. An instructor can archive an old course, which makes it read-only for everyone while its students keep their projects. A retention policy decides how long logs, analytics, AI usage records, checkpoints and archived courses are kept before they are deleted. An account can be deleted | The default period is two years for every kind of record the policy covers: command logs and snapshots, analytics, AI usage records and logged AI exchanges, the request log of API keys, checkpoints, and archived courses. The system administrator can change it ("Administration" below). Periods are counted in years. A snapshot at the cut point keeps a project whole (section 3.6) |
 | Student records | Each institution that hosts Diagramble is responsible for its own compliance with the Family Educational Rights and Privacy Act (FERPA), the United States student privacy law, and for any agreements it needs | Access is a plain role check in the app: a student works on their own projects, an instructor can see the work of students in their courses, and the system administrator can see everything. What anyone actually sees is decided by which screens the app provides. Diagramble supplies what a host needs to comply: the retention settings and account deletion of "Data retention", the rules on the AI provider of section 7 item 7, and a data inventory in the operations document ("Administration") that says what is stored, where, and for how long |
 | Administration | An administrator interface, built in Release 1. Each deployment has one system administrator, above instructors. The administrator sets the data retention periods, manages Canvas platform registrations, and in Release 2 sets up the other ways of signing in ("Sign-in") | The first administrator is created by the first sign-in with a break-glass password: a password kept for emergencies, set when the deployment is installed. Administrators, and only administrators, must use a second factor, either a passkey or an authenticator app with time-based one-time codes. Text messages (SMS) are never offered, because they are easy to intercept. Backups, restore, monitoring, health checks and the data inventory of "Student records" are described in an operations document. The administrator interface shows their state, such as the server's status and when the last backup ran |
@@ -69,8 +70,12 @@ In scope:
 1. The semantic model and its commands, as a tested library with no user interface.
 2. The DFD rules in section 5, including balancing through the dictionary.
 3. The three test cases in section 6, passing as automated tests.
-4. A minimal canvas that shows one model on a context diagram and its child diagrams.
-5. A minimal outline view in which a keyboard-only user can build a context diagram.
+4. A minimal canvas that shows one model on a context diagram and its child diagrams. It also
+   edits: a tool strip (Select, Move, Process, Data store, External entity, Data flow and Control
+   flow) adds symbols by click and connects them by drag, and a Tidy button lays the diagram out
+   (section 3.5).
+5. A minimal outline view in which a keyboard-only user can build a context diagram. It is the
+   keyboard path for everything the canvas does by dragging.
 6. A launch from a mock LTI 1.3 platform, including one inside a frame, that signs the
    user in and opens their saved project. The mock replaces a real Canvas for Release 0
    (section 12).
@@ -210,7 +215,7 @@ A view records how elements appear on one diagram. It holds no meaning.
 | Record | Fields | Notes |
 | --- | --- | --- |
 | Node occurrence | `id`, `diagramId`, `elementId`, `x`, `y`, `width`, `height` | An external entity or data store may have several occurrences on one diagram |
-| Flow route | `id`, `flowId`, `diagramId`, `sourceOccurrenceId`, `targetOccurrenceId`, `points` | Says which occurrence each end attaches to. A route has its own identifier, so that the same collection can hold the entity relationship diagram's lines, which appear on several diagrams. In Release 0 each data flow and control flow has exactly one route, on its own diagram. An off-diagram end has no occurrence: its field is empty, and the note is drawn at the last point of the route. A control flow's route has no source occurrence |
+| Flow route | `id`, `flowId`, `diagramId`, `sourceOccurrenceId`, `targetOccurrenceId`, `points` | Says which occurrence each end attaches to. A route has its own identifier, so that the same collection can hold the entity relationship diagram's lines, which appear on several diagrams. In Release 0 each data flow and control flow has exactly one route, on its own diagram. An off-diagram end has no occurrence: its field is empty, and the note is drawn at the last point of the route when it has points, and otherwise where the list below says. A control flow's route has no source occurrence |
 
 Symbols follow the Gane and Sarson style that the textbook uses (Figure 4-13). A process
 is a rounded rectangle with its number in a band across the top. A data store is an
@@ -219,6 +224,35 @@ square-cornered rectangle. Release 0 draws only this style.
 
 Removing the last occurrence of an external entity or data store leaves the element in
 the model as "unplaced". Deleting the element is a separate command.
+
+Where the screens draw and place things, none of which is stored in the model:
+
+- **The outline's column rule.** The outline puts a new symbol in a column set by its
+  kind: external entities at x = -200, processes at x = 0 and data stores at x = 240, at a
+  fixed size for the kind (120 by 90, 160 by 120 and 200 by 56). The symbol goes 40 below
+  the lowest symbol whose horizontal span overlaps its column, or at y = 0 when there is
+  none. The rule never moves a symbol a student placed, and one add is one command and one
+  undo step.
+- **Tidy.** The canvas's "Tidy this diagram" button runs elkjs's layered layout once, on
+  request. It sends one `moveOccurrence` for each symbol that moves, so each move is its own
+  undo step. Symbols keep their size, the diagram's top-left corner stays where it was, and
+  routes and elements do not change. Every move is checked against the model before any is
+  sent, so Tidy moves all the symbols or none. If the diagram changes while the layout is
+  loading, Tidy moves nothing and asks the student to press it again.
+- **Free ends.** `expandProcess` makes routes with no points, so the canvas works out the
+  spot and writes nothing. An off-diagram end is a note, "To Process n" or "From Process n",
+  and an unattached end is a dot. Both go outside the box that holds the diagram's symbols,
+  on the side nearest the attached symbol, and several ends on one spot stack along that
+  side. If a route stores points, the free end is drawn at its first or last point.
+- **Control flows.** A control flow has no source symbol, so its dotted line starts 64
+  units above its target process. Several control flows into one process start 28 units
+  apart.
+- **Parallel flows.** Data flows between the same two symbols are drawn side by side, 28
+  units apart, and a label that would sit on a symbol moves along its line.
+- **Moving by keyboard.** On the canvas, arrow keys move a selected symbol on screen, and
+  one `moveOccurrence` is sent when the keys have been quiet for 500 milliseconds, or on
+  blur. A drag sends one on drag end. The Move tool is the single-pointer alternative to
+  dragging (WCAG 2.5.7): click a symbol, then click its new centre.
 
 The model also checks that the views agree with the elements: every occurrence shows a
 process, external entity or data store on an existing diagram, a route is on its flow's
@@ -1762,6 +1796,19 @@ one component runs in Vitest's browser mode, and a check on the model or the rul
 as a plain unit test. A full Playwright test is kept for a path a student follows through
 the app. Playwright runs no more workers than the machine has processor cores, and the
 suite is split across CI jobs once it grows.
+
+`apps/web`'s tests all run in Vitest's browser mode, in Chromium's headless shell, with
+one browser and one test file at a time, so `npm test` needs that browser installed once
+per machine (`npx playwright install --only-shell chromium` in `apps/web`). Components
+render with `react-dom/client` and Vitest's locators, with no testing library. The
+Playwright tests are `npm run test:browser`: they run against `vite preview` over a build,
+with one worker locally and two in CI. The web app's choices that are not obvious from the
+code: elkjs loads with a dynamic `import()` into its own chunk the first time a student
+presses Tidy, so its 1.5 MB is not in the first page load, and a web worker is not used
+because a student's diagram has tens of symbols; and the three typefaces of the Drafting
+Paper style (Source Serif 4, Source Sans 3 and IBM Plex Mono, all under the SIL Open Font
+License 1.1) are bundled from the `@fontsource` packages, so the app loads no font from
+another site.
 
 The `model` and `rules` packages must have no dependency on React, the browser or the
 server.

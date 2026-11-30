@@ -10,13 +10,18 @@ root, over `packages/model`, `packages/rules`, `packages/cases`, `apps/web` and
 
 ```
 npm ci                # install exactly what package-lock.json lists
+(cd apps/web && npx playwright install --only-shell chromium)   # once per machine, before npm test
 npm run typecheck     # every workspace
 npm run lint          # the comment history check, then the boundary check
 npm test              # the scripts' tests, then every workspace's Vitest tests, each with a 75% coverage floor
 npm run build         # builds apps/web with Vite
-npm run test:browser  # the browser tests, in the workspaces that have them
+npm run test:browser  # the Playwright tests: builds the web app, then runs them against vite preview
 npm run dev --workspace @diagramble/web   # serves the web app with Vite
 ```
+
+`apps/web`'s tests run in Vitest's browser mode, so `npm test` needs Chromium's headless
+shell installed once per machine, with the command above. The tests run one browser and one
+file at a time.
 
 `apps/server`'s tests need PostgreSQL, as CI provides it. Start one with
 `docker run -d --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=diagramble_test postgres:18`
@@ -232,8 +237,8 @@ request's run on the older commit. Its jobs:
 - **App tests**: `npm ci` at the root, then the test suite, with a PostgreSQL
   service whose address the tests read from `DATABASE_URL`. The test suite
   enforces the 75% coverage floor for each workspace and for the scripts. The
-  job installs Playwright's Chromium headless shell and runs
-  `npm run test:browser` only once `apps/web/playwright.config.ts` exists.
+  job installs Playwright's Chromium headless shell before `npm test`, because
+  the web app's component tests need it, and then runs `npm run test:browser`.
 
 Every job has a time limit, so a hung runner cannot hold a pull request for
 hours.
