@@ -40,6 +40,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   cookie that works inside Canvas's frame, and the course and the person's role recorded
   each launch; `packages/mock-lti` is a mock platform with deliberate defects and a roster
   service for tests, development and the trial (SPEC.md section 1, "Canvas launch").
+- **Epic 5: Rules and test cases.** `packages/rules` runs the rules of SPEC.md section 5
+  over the model and returns findings, each with its message, reason and fix, in a fixed
+  order, behind the `getFindings` and `preview` queries of section 4.2; `packages/cases`
+  holds cases A, B and C of section 6 with their variants, and every one gives exactly its
+  expected findings, whatever order the stored maps list their keys in.
 
 ## Open items
 
