@@ -5,7 +5,7 @@ import { RouterProvider } from "react-router/dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { routes } from "./routes.tsx";
-import { createStore, newProjectSession } from "./store/store.ts";
+import { createStore, store as appStore } from "./store/store.ts";
 
 // SPEC.md 1, "Canvas launch": the launch arrives at /?course=<id>, so a redirect keeps the query.
 // / redirects to the top diagram's canvas; the outline is a path of its own.
@@ -15,7 +15,8 @@ afterEach(() => {
   for (const close of closers.splice(0)) close();
 });
 
-function open(path: string, store = createStore(newProjectSession())) {
+// The frame reads the app's store, so a known diagram must be one of its diagrams.
+function open(path: string, store = appStore) {
   const router = createMemoryRouter(routes(store), { initialEntries: [path] });
   const host = document.createElement("div");
   document.body.append(host);
@@ -34,10 +35,13 @@ function topId(store: ReturnType<typeof createStore>): string {
   return id;
 }
 
+/** The screen a route shows: the placeholder paragraph, apart from the frame's own "Canvas" link. */
+const view = () => page.getByRole("paragraph");
+
 test("/ redirects to the top diagram's canvas", async () => {
   const { router, store } = open("/");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/diagrams/${topId(store)}`));
-  await expect.element(page.getByText("Canvas")).toBeInTheDocument();
+  await expect.element(view()).toHaveTextContent("Canvas");
 });
 
 test("/?course=x redirects to the top diagram and keeps the query string", async () => {
@@ -53,19 +57,20 @@ test("the redirect replaces the history entry, so Back leaves the app's start", 
 });
 
 test("/diagrams/:diagramId is the canvas", async () => {
-  open("/diagrams/abc");
-  await expect.element(page.getByText("Canvas")).toBeInTheDocument();
+  open(`/diagrams/${topId(appStore)}`);
+  await expect.element(view()).toHaveTextContent("Canvas");
 });
 
 test("/diagrams/:diagramId/outline is the outline", async () => {
-  const { router } = open("/diagrams/abc/outline");
-  await expect.element(page.getByText("Outline")).toBeInTheDocument();
-  expect(router.state.location.pathname).toBe("/diagrams/abc/outline");
+  const path = `/diagrams/${topId(appStore)}/outline`;
+  const { router } = open(path);
+  await expect.element(view()).toHaveTextContent("Outline");
+  expect(router.state.location.pathname).toBe(path);
 });
 
 test("both views sit inside the frame's main landmark", async () => {
-  open("/diagrams/abc/outline");
-  await expect.element(page.getByRole("main")).toHaveTextContent("Outline");
+  open(`/diagrams/${topId(appStore)}/outline`);
+  await expect.element(page.getByRole("main").getByRole("paragraph")).toHaveTextContent("Outline");
 });
 
 test("a project with no top diagram answers / with a not-found page, not a redirect loop", async () => {
