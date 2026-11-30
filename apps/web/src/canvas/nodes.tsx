@@ -22,13 +22,13 @@ export const CanvasActionsContext = createContext<CanvasActions>({
 
 /**
  * React Flow draws a line only between nodes with handles. Lines here are worked out
- * from the symbols' boxes, so the handles only have to exist; they are hidden and take
- * no part in connecting.
+ * from the symbols' boxes, so the handles are hidden. While the Data flow tool is on, the
+ * source handle covers the whole symbol, so a drag can start and end anywhere on one.
  */
 function Handles() {
   return (
     <>
-      <Handle type="source" position={Position.Top} className="canvas-handle" isConnectable={false} aria-hidden />
+      <Handle type="source" position={Position.Top} className="canvas-handle" aria-hidden />
       <Handle type="target" position={Position.Top} className="canvas-handle" isConnectable={false} aria-hidden />
     </>
   );
