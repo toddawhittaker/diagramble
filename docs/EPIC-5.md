@@ -199,8 +199,8 @@ memory-heavy.
 Task agents run only their own package's tests (`npx vitest run packages/rules`, or
 `packages/cases`), and for coverage `npx vitest run packages/rules --coverage
 --coverage.include='packages/rules/src/**'`. The root `npm test` also runs the server's
-tests, which need PostgreSQL, so the orchestrator runs it once before each pull request
-(see below).
+tests, which need PostgreSQL, so each task agent runs it once, against the shared PostgreSQL
+container, just before opening its pull request (see below).
 
 ## Machines and memory
 
