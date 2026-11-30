@@ -77,7 +77,8 @@ export function createSaveApi(fetchFn: typeof fetch): SaveApi {
   }
 
   function failure(reply: Reply | "network"): Failure {
-    if (reply === "network" || reply.status >= 500) return { kind: "retry" };
+    // A 429 asks the browser to slow down, so it is held and sent again like a 5xx.
+    if (reply === "network" || reply.status >= 500 || reply.status === 429) return { kind: "retry" };
     if (reply.status === 401) return { kind: "signedOut" };
     if (reply.status === 404) return { kind: "notFound" };
     return { kind: "unexpected", status: reply.status };

@@ -3,30 +3,23 @@
 // whole string values that equal a clashing id and never looks inside a string or
 // at object keys.
 
-export type Rewrite = { value: unknown; replaced: number };
+/** The rewritten value, and the old ids it held. */
+export type Rewrite = { value: unknown; replaced: Set<string> };
 
 export function rewriteIds(value: unknown, map: ReadonlyMap<string, string>): Rewrite {
-  if (typeof value === "string") {
-    const next = map.get(value);
-    return next === undefined ? { value, replaced: 0 } : { value: next, replaced: 1 };
+  const replaced = new Set<string>();
+  function walk(item: unknown): unknown {
+    if (typeof item === "string") {
+      const next = map.get(item);
+      if (next === undefined) return item;
+      replaced.add(item);
+      return next;
+    }
+    if (Array.isArray(item)) return item.map(walk);
+    if (typeof item === "object" && item !== null) {
+      return Object.fromEntries(Object.entries(item).map(([key, inner]) => [key, walk(inner)]));
+    }
+    return item;
   }
-  if (Array.isArray(value)) {
-    let replaced = 0;
-    const items = value.map((item) => {
-      const result = rewriteIds(item, map);
-      replaced += result.replaced;
-      return result.value;
-    });
-    return { value: items, replaced };
-  }
-  if (typeof value === "object" && value !== null) {
-    let replaced = 0;
-    const entries = Object.entries(value).map(([key, item]) => {
-      const result = rewriteIds(item, map);
-      replaced += result.replaced;
-      return [key, result.value] as const;
-    });
-    return { value: Object.fromEntries(entries), replaced };
-  }
-  return { value, replaced: 0 };
+  return { value: walk(value), replaced };
 }

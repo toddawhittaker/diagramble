@@ -7,8 +7,9 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import type { Kysely } from "kysely";
 import { z } from "zod";
 import type { Database } from "../db/schema.ts";
-import { heartbeat, release, takeOver } from "./editing.ts";
-import { loadProject, MAX_DOCUMENT_BYTES, openProject, saveCommand } from "./store.ts";
+import { heartbeat, release } from "./editing.ts";
+import { createSaveLimiter } from "./save-limit.ts";
+import { MAX_DOCUMENT_BYTES, openProject, ownsProject, saveCommand, takeOverProject } from "./store.ts";
 
 /** The largest command body; a larger one is refused with 413 before it is read (SPEC.md section 3.6). */
 export const MAX_COMMAND_BODY_BYTES = 256 * 1024;
@@ -16,9 +17,8 @@ export const MAX_COMMAND_BODY_BYTES = 256 * 1024;
 /** Open and editing bodies hold a few ids; anything near this is not one. */
 const SMALL_BODY_BYTES = 4 * 1024;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const editSessionId = z.string().min(1).max(200);
+// The server makes these ids in base64url; nothing else names a session.
+const editSessionId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
 
 const openBody = z.object({ courseId: z.string().max(64).nullable() });
 
@@ -39,6 +39,9 @@ const NO_PROJECT = "That project was not found.";
 const TAKEN_OVER = "Another tab took over editing this project.";
 const BAD_REQUEST = "That request was not in the form the server expects.";
 const BODY_TOO_LARGE = `That change is larger than ${MAX_COMMAND_BODY_BYTES / 1024} KB, so it was not saved.`;
+const SMALL_BODY_TOO_LARGE = `That request is larger than ${SMALL_BODY_BYTES / 1024} KB, so the server did not read it.`;
+const SERVER_ERROR = "Something went wrong on the server. Your work is held in this tab and will be sent again.";
+const TOO_MANY = "Changes are arriving faster than the server takes them, so this one will be sent again in a moment.";
 const DOCUMENT_TOO_LARGE = `That change would make the project larger than ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MB, so it was not saved.`;
 
 function outOfOrder(seq: number, expected: number): string {
@@ -63,15 +66,30 @@ export function projectRoutes(
   app: FastifyInstance,
   { db, now }: { db: Kysely<Database>; now: () => number },
 ): void {
+  const limiter = createSaveLimiter({ now });
+
+  /** Refuse the request with 429 when the account has spent its allowance; saves and the lease share it. */
+  async function limited(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+    const check = limiter.take(accountOf(request));
+    if (check.allowed) return undefined;
+    return reply
+      .code(429)
+      .header("retry-after", String(check.retryAfterSeconds))
+      .send({ code: "tooMany", message: TOO_MANY });
+  }
+
   // Its own scope, so the error handler below answers these routes only.
   void app.register(async (scope) => {
-    scope.setErrorHandler((error: FastifyError, _request, reply) => {
+    scope.setErrorHandler((error: FastifyError, request, reply) => {
       const status = typeof error.statusCode === "number" ? error.statusCode : 500;
       if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
-        return reply.code(413).send({ code: "tooLarge", message: BODY_TOO_LARGE });
+        const small = request.routeOptions.bodyLimit === SMALL_BODY_BYTES;
+        return reply.code(413).send({ code: "tooLarge", message: small ? SMALL_BODY_TOO_LARGE : BODY_TOO_LARGE });
       }
       if (status >= 400 && status < 500) return badRequest(reply.code(status));
-      return reply.send(error);
+      // The internal error is logged, never sent: it may name tables or hold a student's text.
+      request.log.error(error);
+      return reply.code(500).send({ code: "serverError", message: SERVER_ERROR });
     });
 
     scope.post("/api/projects/open", { bodyLimit: SMALL_BODY_BYTES }, async (request, reply) => {
@@ -91,7 +109,7 @@ export function projectRoutes(
 
     scope.post<{ Params: { projectId: string } }>(
       "/api/projects/:projectId/commands",
-      { bodyLimit: MAX_COMMAND_BODY_BYTES },
+      { bodyLimit: MAX_COMMAND_BODY_BYTES, preHandler: limited },
       async (request, reply) => {
         const body = commandBody.safeParse(request.body);
         if (!body.success) return badRequest(reply);
@@ -132,54 +150,36 @@ export function projectRoutes(
 
     scope.post<{ Params: { projectId: string } }>(
       "/api/projects/:projectId/editing",
-      { bodyLimit: SMALL_BODY_BYTES },
+      { bodyLimit: SMALL_BODY_BYTES, preHandler: limited },
       async (request, reply) => {
         const body = editingBody.safeParse(request.body);
         if (!body.success) return badRequest(reply);
         const { projectId } = request.params;
         const accountId = accountOf(request);
-        // The lease functions check no owner, so ownership is settled here, cheaply: a
-        // heartbeat comes every 20 seconds and must not read the document.
-        if (!(await owns(db, accountId, projectId))) return notFound(reply, NO_PROJECT);
-
         const { editSessionId: session, action } = body.data;
         const at = new Date(now());
+        if (action === "takeOver") {
+          const taken = await takeOverProject(db, accountId, projectId, at);
+          if (taken === undefined) return notFound(reply, NO_PROJECT);
+          return {
+            editing: true,
+            editSessionId: taken.editSessionId,
+            version: taken.version,
+            savedAt: taken.savedAt.toISOString(),
+            document: taken.document,
+          };
+        }
+
+        // The lease functions check no owner, so ownership is settled here, cheaply: a
+        // heartbeat comes every 20 seconds and must not read the document.
+        if (!(await ownsProject(db, accountId, projectId))) return notFound(reply, NO_PROJECT);
         if (action === "release") {
           await release(db, projectId, session);
           return reply.code(204).send();
         }
-        if (action === "heartbeat") {
-          const beat = await heartbeat(db, projectId, session, at);
-          return beat ?? notFound(reply, NO_PROJECT);
-        }
-        // The new lease and the document it hands over are read together.
-        const taken = await db.transaction().execute(async (trx) => {
-          const newSessionId = await takeOver(trx, projectId, at);
-          if (newSessionId === undefined) return undefined;
-          const project = await loadProject(trx, accountId, projectId);
-          return project === undefined ? undefined : { newSessionId, project };
-        });
-        if (taken === undefined) return notFound(reply, NO_PROJECT);
-        return {
-          editing: true,
-          editSessionId: taken.newSessionId,
-          version: taken.project.version,
-          savedAt: taken.project.savedAt.toISOString(),
-          document: taken.project.document,
-        };
+        const beat = await heartbeat(db, projectId, session, at);
+        return beat ?? notFound(reply, NO_PROJECT);
       },
     );
   });
-}
-
-/** Whether the project exists and is the account's; a malformed id would make PostgreSQL throw. */
-async function owns(db: Kysely<Database>, accountId: string, projectId: string): Promise<boolean> {
-  if (!UUID.test(projectId)) return false;
-  const row = await db
-    .selectFrom("projects")
-    .select("id")
-    .where("id", "=", projectId)
-    .where("owner_account_id", "=", accountId)
-    .executeTakeFirst();
-  return row !== undefined;
 }

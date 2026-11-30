@@ -10,13 +10,19 @@ import {
 } from "@diagramble/model";
 import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
-import { claimIfFree, holdsLease, leaseExpiry, newEditSessionId } from "./editing.ts";
+import { claimIfFree, leaseExpiry, newEditSessionId, takeOver } from "./editing.ts";
 
 /** A snapshot of the document is stored at `seq` 0 and after every this many commands (SPEC.md section 3.6). */
 export const SNAPSHOT_EVERY = 200;
 
 /** The largest stored document, serialized as JSON in UTF-8; a save that would pass it is refused. */
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * An undo or redo rebuilds the session's stacks from at most this many of its latest
+ * log rows, so the walk stays bounded; an edit older than that cannot be undone.
+ */
+export const UNDO_WINDOW = 1000;
 
 /** A project as it is stored now. `version` is the `seq` of its last command, 0 when it has none. */
 export interface StoredProject {
@@ -30,6 +36,11 @@ export interface StoredProject {
 export interface OpenedProject extends StoredProject {
   editSessionId: string;
   editing: boolean;
+}
+
+/** What a takeover hands the tab: the saved project and its new editing-session id. */
+export interface TakenProject extends StoredProject {
+  editSessionId: string;
 }
 
 /** The outcome of one save. The model's refusals keep their code, message and ids (SPEC.md section 4.1). */
@@ -50,8 +61,39 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const ORIGIN = "student";
 
+const UNSTORABLE = "That change holds a character that cannot be saved, so it was not saved.";
+
 function json(value: unknown): string {
   return JSON.stringify(value);
+}
+
+/**
+ * Whether a value holds text PostgreSQL's jsonb refuses: a NUL character, or half of
+ * a surrogate pair. Such a command is refused before it reaches the database.
+ */
+function hasUnstorableText(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\0") || !value.isWellFormed();
+  if (Array.isArray(value)) return value.some(hasUnstorableText);
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).some(([key, item]) => hasUnstorableText(key) || hasUnstorableText(item));
+  }
+  return false;
+}
+
+/** The command as the model logs it: undo and redo keep no arguments. */
+function asLogged(command: Command): Command {
+  return command.type === "undo" || command.type === "redo" ? { type: command.type } : command;
+}
+
+/** The account's project row; the one ownership check every project route goes through. */
+function ownedProject(db: Kysely<Database>, accountId: string, projectId: string) {
+  return db.selectFrom("projects").where("id", "=", projectId).where("owner_account_id", "=", accountId);
+}
+
+/** Whether the project exists and is the account's. A malformed id names no project. */
+export async function ownsProject(db: Kysely<Database>, accountId: string, projectId: string): Promise<boolean> {
+  if (!UUID.test(projectId)) return false;
+  return (await ownedProject(db, accountId, projectId).select("id").executeTakeFirst()) !== undefined;
 }
 
 /**
@@ -136,11 +178,8 @@ export async function loadProject(
   projectId: string,
 ): Promise<StoredProject | undefined> {
   if (!UUID.test(projectId)) return undefined;
-  const row = await db
-    .selectFrom("projects")
+  const row = await ownedProject(db, accountId, projectId)
     .select(["id", "version", "saved_at", "document"])
-    .where("id", "=", projectId)
-    .where("owner_account_id", "=", accountId)
     .executeTakeFirst();
   if (row === undefined) return undefined;
   return {
@@ -149,6 +188,26 @@ export async function loadProject(
     savedAt: row.saved_at,
     document: row.document as ProjectDocument,
   };
+}
+
+/**
+ * Take over editing the account's project: a new editing-session id over any lease,
+ * with the saved project read in the same transaction, so the tab loads exactly what
+ * the lease now covers (SPEC.md section 3.9). `undefined` when it is not the
+ * account's or does not exist.
+ */
+export async function takeOverProject(
+  db: Kysely<Database>,
+  accountId: string,
+  projectId: string,
+  now: Date,
+): Promise<TakenProject | undefined> {
+  return db.transaction().execute(async (trx) => {
+    const project = await loadProject(trx, accountId, projectId);
+    if (project === undefined) return undefined;
+    const editSessionId = await takeOver(trx, projectId, now);
+    return editSessionId === undefined ? undefined : { ...project, editSessionId };
+  });
 }
 
 async function insertLogRow(
@@ -178,8 +237,9 @@ async function insertLogRow(
  * Save one command as `seq` in one transaction (SPEC.md sections 3.6 and 3.9). The
  * project row is locked first, so a takeover and a save never interleave. A refused
  * command writes nothing. A resend of a stored `seq` from the same editing session
- * with an equal command is answered as saved and not applied again. A stored command
- * renews the lease.
+ * with an equal command is answered as saved and not applied again, even when the
+ * lease has since moved on, since that command was saved. Otherwise only the session
+ * named on the lease, live or lapsed, may save. A stored command renews the lease.
  */
 export async function saveCommand(
   db: Kysely<Database>,
@@ -187,19 +247,16 @@ export async function saveCommand(
   now: Date,
 ): Promise<SaveResult> {
   if (!UUID.test(save.projectId)) return { ok: false, code: "notFound" };
+  if (hasUnstorableText(save.command)) return { ok: false, code: "invalid", message: UNSTORABLE };
   return db.transaction().execute(async (trx): Promise<SaveResult> => {
-    const project = await trx
-      .selectFrom("projects")
-      .select(["version", "document"])
-      .where("id", "=", save.projectId)
-      .where("owner_account_id", "=", save.accountId)
+    const project = await ownedProject(trx, save.accountId, save.projectId)
+      .select(["version", "document", "editor_session_id"])
       .forUpdate()
       .executeTakeFirst();
     if (project === undefined) return { ok: false, code: "notFound" };
-    if (!(await holdsLease(trx, save.projectId, save.editSessionId, now))) return { ok: false, code: "notEditing" };
 
     const version = Number(project.version);
-    if (save.seq !== version + 1) {
+    if (save.seq <= version) {
       const stored = await trx
         .selectFrom("project_commands")
         .select(["edit_session_id", "command", "created_at"])
@@ -209,10 +266,11 @@ export async function saveCommand(
       const resent =
         stored !== undefined &&
         stored.edit_session_id === save.editSessionId &&
-        isDeepStrictEqual(stored.command, JSON.parse(json(save.command)));
+        isDeepStrictEqual(stored.command, JSON.parse(json(asLogged(save.command))));
       if (resent) return { ok: true, seq: save.seq, savedAt: stored.created_at };
-      return { ok: false, code: "outOfOrder", expected: version + 1 };
     }
+    if (project.editor_session_id !== save.editSessionId) return { ok: false, code: "notEditing" };
+    if (save.seq !== version + 1) return { ok: false, code: "outOfOrder", expected: version + 1 };
 
     const session = startSession(project.document as ProjectDocument);
     if (save.command.type === "undo" || save.command.type === "redo") {
@@ -252,7 +310,8 @@ export async function saveCommand(
  * Rebuild the editing session's undo and redo stacks from its log rows (SPEC.md
  * section 3.6), walking them as `applyInSession` does. Only the rows after the last
  * row of any other session count: once another session has changed the document,
- * an older patch no longer fits it, so earlier edits cannot be undone.
+ * an older patch no longer fits it, so earlier edits cannot be undone. At most the
+ * last `UNDO_WINDOW` rows are read, so the walk is bounded.
  */
 async function undoStacks(
   trx: Kysely<Database>,
@@ -271,12 +330,13 @@ async function undoStacks(
     .where("project_id", "=", projectId)
     .where("edit_session_id", "=", editSessionId)
     .where("seq", ">", other?.seq ?? "0")
-    .orderBy("seq")
+    .orderBy("seq", "desc")
+    .limit(UNDO_WINDOW)
     .execute();
 
   const undo: LogEntry[] = [];
   const redo: LogEntry[] = [];
-  for (const row of rows) {
+  for (const row of rows.reverse()) {
     const entry = row as LogEntry;
     if (entry.command.type === "undo") {
       const last = undo.pop();

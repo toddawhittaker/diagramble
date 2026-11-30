@@ -2,12 +2,15 @@
 // status codes of the epic's save contract, and the refusals for what is not the
 // caller's.
 
-import type { FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
+import type { Kysely } from "kysely";
+import type { Database } from "../db/schema.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { createTestDb, type TestDb } from "../db/testing.ts";
 import { HTTP_COOKIE, HTTP_ORIGIN, makeAccounts, makeSettings, makeStaticDir, sessionToken } from "../security/harness.ts";
 import { buildServer } from "../server.ts";
-import { MAX_COMMAND_BODY_BYTES } from "./routes.ts";
+import { MAX_COMMAND_BODY_BYTES, projectRoutes } from "./routes.ts";
+import { SAVE_BURST, SAVE_PER_SECOND } from "./save-limit.ts";
 import { MAX_DOCUMENT_BYTES } from "./store.ts";
 
 let testDb: TestDb;
@@ -419,13 +422,19 @@ describe("POST /api/projects/:projectId/editing", () => {
     expect(response.json()).toEqual({ editing: false, version: first.body.version });
   });
 
-  test("a heartbeat from a second tab takes a lease that has lapsed", async () => {
+  test("a heartbeat from a second tab never takes a lease that has lapsed; the first tab keeps it", async () => {
     const courseId = await courseWith("bob");
     const first = await open("bob", courseId);
     const second = await open("bob", courseId);
     clock += 61_000;
     const response = await editing("bob", second.body.projectId, second.body.editSessionId, "heartbeat");
-    expect(response.json()).toEqual({ editing: true, version: first.body.version });
+    expect(response.json()).toEqual({ editing: false, version: first.body.version });
+    const refused = await save("bob", second.body, first.body.version + 1, addEntity(second.body.document));
+    expect(refused.json()).toMatchObject({ code: "notEditing" });
+    expect((await editing("bob", first.body.projectId, first.body.editSessionId, "heartbeat")).json()).toEqual({
+      editing: true,
+      version: first.body.version,
+    });
   });
 
   test("a takeover hands over a new session id and the saved project; the old tab is then refused", async () => {
@@ -478,8 +487,21 @@ describe("POST /api/projects/:projectId/editing", () => {
 
     const released = await editing("bob", first.body.projectId, first.body.editSessionId, "release");
     expect(released.statusCode).toBe(204);
+    // A free lease is claimed only by an open or a takeover, never by a heartbeat.
     expect((await editing("bob", second.body.projectId, second.body.editSessionId, "heartbeat")).json())
-      .toMatchObject({ editing: true });
+      .toMatchObject({ editing: false });
+    expect((await open("bob", courseId)).body.editing).toBe(true);
+  });
+
+  test("a body over 4 KB is 413 with a sentence that says 4 KB", async () => {
+    const { body } = await open("dee", await courseWith("dee"));
+    const response = await send("dee", `/api/projects/${body.projectId}/editing`, {
+      editSessionId: body.editSessionId,
+      action: "heartbeat",
+      pad: "x".repeat(8 * 1024),
+    });
+    expect(response.statusCode).toBe(413);
+    expect(response.json()).toEqual({ code: "tooLarge", message: "That request is larger than 4 KB, so the server did not read it." });
   });
 
   test("another account's project and an unknown project answer 404 for every action, and change nothing", async () => {
@@ -506,9 +528,117 @@ describe("POST /api/projects/:projectId/editing", () => {
     ["an unknown action", { editSessionId: "s", action: "steal" }],
     ["no action", { editSessionId: "s" }],
     ["no editSessionId", { action: "heartbeat" }],
+    ["an editSessionId with a NUL", { editSessionId: "a\u0000b", action: "heartbeat" }],
   ])("a body with %s is 400", async (_name, payload) => {
     const response = await send("ada", `/api/projects/${missing}/editing`, payload);
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("refusals that must never reach the database as a 500", () => {
+  test("a command holding a NUL character is 422 invalid, and nothing is stored", async () => {
+    const { body } = await open("dee", await courseWith("dee"));
+    const response = await save("dee", body, body.version + 1, {
+      type: "describe",
+      args: { elementId: body.document.settings.topDiagramId, description: "a\u0000b" },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      code: "invalid",
+      message: "That change holds a character that cannot be saved, so it was not saved.",
+    });
+    expect((await editing("dee", body.projectId, body.editSessionId, "heartbeat")).json()).toEqual({
+      editing: true,
+      version: body.version,
+    });
+  });
+
+  test("an unexpected failure answers 500 with a fixed sentence, never the internal error", async () => {
+    const secret = "relation project_secret_table does not exist";
+    const broken = new Proxy({}, {
+      get() {
+        throw new Error(secret);
+      },
+    }) as Kysely<Database>;
+    const bare = Fastify();
+    bare.decorateRequest("signedIn", null);
+    bare.addHook("onRequest", async (request) => {
+      request.signedIn = { accountId: missing } as NonNullable<typeof request.signedIn>;
+    });
+    projectRoutes(bare, { db: broken, now: () => clock });
+    try {
+      for (const [url, payload] of [
+        ["/api/projects/open", { courseId: null }],
+        [`/api/projects/${missing}/commands`, { editSessionId: "s", seq: 2, command: { type: "undo" } }],
+        [`/api/projects/${missing}/editing`, { editSessionId: "s", action: "heartbeat" }],
+      ] as const) {
+        const response = await bare.inject({ method: "POST", url, payload });
+        expect(response.statusCode).toBe(500);
+        expect(response.json()).toEqual({
+          code: "serverError",
+          message: "Something went wrong on the server. Your work is held in this tab and will be sent again.",
+        });
+        expect(response.body).not.toContain("project_secret_table");
+      }
+    } finally {
+      await bare.close();
+    }
+  });
+});
+
+describe("the per-account limit on saves and the lease", () => {
+  test(`allows a burst of ${SAVE_BURST}, then answers 429 tooMany, and refills at ${SAVE_PER_SECOND} a second`, async () => {
+    expect([SAVE_BURST, SAVE_PER_SECOND]).toEqual([60, 20]);
+    const time = { now: clock };
+    const limited = await buildServer({
+      db: testDb.db,
+      settings: makeSettings(HTTP_ORIGIN, makeStaticDir()),
+      now: () => time.now,
+    });
+    const token = await sessionToken(testDb.db, accounts.ada!, time.now);
+    const other = await sessionToken(testDb.db, accounts.bob!, time.now);
+    const post = (cookie: string, url: string, payload: unknown) =>
+      limited.inject({
+        method: "POST",
+        url,
+        headers: { origin: HTTP_ORIGIN, "content-type": "application/json", cookie: `${HTTP_COOKIE}=${cookie}` },
+        payload: JSON.stringify(payload),
+      });
+    try {
+      const opened = (await post(token, "/api/projects/open", { courseId: null })).json<Opened>();
+      const beat = () => post(token, `/api/projects/${opened.projectId}/editing`, {
+        editSessionId: opened.editSessionId,
+        action: "heartbeat",
+      });
+      for (let i = 0; i < SAVE_BURST; i += 1) expect((await beat()).statusCode).toBe(200);
+
+      const refused = await beat();
+      expect(refused.statusCode).toBe(429);
+      expect(refused.headers["retry-after"]).toBe("1");
+      expect(refused.json()).toEqual({
+        code: "tooMany",
+        message: "Changes are arriving faster than the server takes them, so this one will be sent again in a moment.",
+      });
+      const command = await post(token, `/api/projects/${opened.projectId}/commands`, {
+        editSessionId: opened.editSessionId,
+        seq: opened.version + 1,
+        command: addEntity(opened.document),
+      });
+      expect(command.statusCode).toBe(429);
+
+      // Another account has its own allowance.
+      const others = (await post(other, "/api/projects/open", { courseId: null })).json<Opened>();
+      expect((await post(other, `/api/projects/${others.projectId}/editing`, {
+        editSessionId: others.editSessionId,
+        action: "heartbeat",
+      })).statusCode).toBe(200);
+
+      time.now += 1000;
+      for (let i = 0; i < SAVE_PER_SECOND; i += 1) expect((await beat()).statusCode).toBe(200);
+      expect((await beat()).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
   });
 });

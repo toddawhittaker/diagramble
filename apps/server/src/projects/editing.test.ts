@@ -4,7 +4,6 @@ import {
   LEASE_SECONDS,
   claimIfFree,
   heartbeat,
-  holdsLease,
   leaseExpiry,
   newEditSessionId,
   release,
@@ -45,6 +44,11 @@ async function project(): Promise<string> {
   return row.id;
 }
 
+/** The editing-session id that holds the project's lease, live or lapsed. */
+async function holder(projectId: string): Promise<string | null> {
+  return (await lease(projectId)).editor_session_id;
+}
+
 async function lease(projectId: string) {
   return db
     .selectFrom("projects")
@@ -72,14 +76,12 @@ describe("claiming on open", () => {
     const id = await project();
     expect(await claimIfFree(db, id, "a", start)).toBe(true);
     expect(await lease(id)).toMatchObject({ editor_session_id: "a", editor_expires_at: at(60) });
-    expect(await holdsLease(db, id, "a", at(30))).toBe(true);
   });
 
   test("a second session is read-only while the lease is live", async () => {
     const id = await project();
     await claimIfFree(db, id, "a", start);
     expect(await claimIfFree(db, id, "b", at(59))).toBe(false);
-    expect(await holdsLease(db, id, "b", at(59))).toBe(false);
     expect(await lease(id)).toMatchObject({ editor_session_id: "a", editor_expires_at: at(60) });
   });
 
@@ -88,48 +90,10 @@ describe("claiming on open", () => {
     await claimIfFree(db, id, "a", start);
     expect(await claimIfFree(db, id, "b", at(60))).toBe(true);
     expect(await lease(id)).toMatchObject({ editor_session_id: "b", editor_expires_at: at(120) });
-    expect(await holdsLease(db, id, "a", at(61))).toBe(false);
   });
 
   test("an unknown project is never claimed", async () => {
     expect(await claimIfFree(db, missing, "a", start)).toBe(false);
-  });
-});
-
-describe("holdsLease", () => {
-  test("the holder may still save after its lease lapses, while nobody else has claimed it", async () => {
-    const id = await project();
-    await claimIfFree(db, id, "a", start);
-    expect(await holdsLease(db, id, "a", at(300))).toBe(true);
-  });
-
-  test("another session may save while the lease is free or lapsed, as a heartbeat may reclaim it", async () => {
-    const free = await project();
-    expect(await holdsLease(db, free, "b", start)).toBe(true);
-
-    const lapsed = await project();
-    await claimIfFree(db, lapsed, "a", start);
-    expect(await holdsLease(db, lapsed, "b", at(60))).toBe(true);
-  });
-
-  test("an unknown project is held by nobody", async () => {
-    expect(await holdsLease(db, missing, "a", start)).toBe(false);
-  });
-
-  test("it does not change the lease", async () => {
-    const id = await project();
-    await holdsLease(db, id, "a", start);
-    expect(await lease(id)).toMatchObject({ editor_session_id: null, editor_expires_at: null });
-  });
-
-  test("it works inside a caller's transaction", async () => {
-    const id = await project();
-    await claimIfFree(db, id, "a", start);
-    const held = await db.transaction().execute(async (trx) => {
-      await trx.selectFrom("projects").select("id").where("id", "=", id).forUpdate().execute();
-      return holdsLease(trx, id, "a", at(10));
-    });
-    expect(held).toBe(true);
   });
 });
 
@@ -156,10 +120,32 @@ describe("heartbeat", () => {
     expect(await lease(id)).toMatchObject({ editor_session_id: "a", editor_expires_at: at(60) });
   });
 
-  test("claims the lease when nobody holds it", async () => {
+  test("never claims a free lease: only an open or a takeover makes a session the editor", async () => {
     const id = await project();
-    expect(await heartbeat(db, id, "a", start)).toEqual({ editing: true, version: 0 });
+    expect(await heartbeat(db, id, "a", start)).toEqual({ editing: false, version: 0 });
+    expect(await lease(id)).toMatchObject({ editor_session_id: null, editor_expires_at: null });
+  });
+
+  test("never takes another session's lapsed lease, and changes nothing", async () => {
+    const id = await project();
+    await claimIfFree(db, id, "a", start);
+    expect(await heartbeat(db, id, "b", at(300))).toEqual({ editing: false, version: 0 });
     expect(await lease(id)).toMatchObject({ editor_session_id: "a", editor_expires_at: at(60) });
+  });
+
+  test("the holder renews its own lapsed lease while nobody else has claimed it", async () => {
+    const id = await project();
+    await claimIfFree(db, id, "a", start);
+    expect(await heartbeat(db, id, "a", at(300))).toEqual({ editing: true, version: 0 });
+    expect(await lease(id)).toMatchObject({ editor_session_id: "a", editor_expires_at: at(360) });
+  });
+
+  test("a released session's heartbeat does not claim the lease back", async () => {
+    const id = await project();
+    await claimIfFree(db, id, "a", start);
+    await release(db, id, "a");
+    expect(await heartbeat(db, id, "a", at(1))).toEqual({ editing: false, version: 0 });
+    expect(await holder(id)).toBeNull();
   });
 
   test("an unknown project answers undefined", async () => {
@@ -174,7 +160,6 @@ describe("takeOver", () => {
     const taken = await takeOver(db, id, at(10));
     expect(taken).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(await lease(id)).toMatchObject({ editor_session_id: taken, editor_expires_at: at(70) });
-    expect(await holdsLease(db, id, "a", at(11))).toBe(false);
     expect(await heartbeat(db, id, "a", at(11))).toEqual({ editing: false, version: 0 });
   });
 
@@ -185,7 +170,7 @@ describe("takeOver", () => {
     const again = await takeOver(db, id, at(20));
     expect(again).not.toBe("a");
     expect(again).not.toBe(b);
-    expect(await holdsLease(db, id, b ?? "", at(21))).toBe(false);
+    expect(await holder(id)).toBe(again);
   });
 
   test("an unknown project answers undefined", async () => {
