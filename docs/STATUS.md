@@ -40,6 +40,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   cookie that works inside Canvas's frame, and the course and the person's role recorded
   each launch; `packages/mock-lti` is a mock platform with deliberate defects and a roster
   service for tests, development and the trial (SPEC.md section 1, "Canvas launch").
+- **Epic 7: Saving.** `apps/server` stores each student's project in PostgreSQL with its command
+  log and snapshots, saves one numbered command per request in order, and keeps one editing tab
+  per project with a 60-second lease; `apps/web/src/saving/` is the browser's save queue, which
+  holds commands offline, rewrites refused ids and drops its queue when another tab takes over
+  (SPEC.md sections 1, "Saving", 3.6 and 3.9).
 
 ## Open items
 
@@ -57,3 +62,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   proof ran Chromium.
 - The launch Origin rule is proved only against the mock; the first real Canvas
   registration confirms which host posts the launch.
+- The model sets no length limit on text, so a command's strings are bounded only by the 256 KB
+  body and the 5 MB document (issue #88).
+- Every save rewrites the whole document, so a large project costs a full rewrite for each
+  command.
+- The save limit is kept in each server process's memory, so a deployment of more than one
+  process would need a shared store.
+- A session ends 24 hours after sign-in, so it can end mid-work; the waiting changes are held
+  until the student signs in again, and a tab inside Canvas needs a fresh launch.
