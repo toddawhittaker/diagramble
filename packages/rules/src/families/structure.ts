@@ -1,5 +1,6 @@
-// Structure rules DFD-10 to DFD-12 (docs/SPEC.md section 5.3). The shape of each finding
-// follows the table in docs/EPIC-5.md ruling 13.
+// Structure rules DFD-10 to DFD-12 (docs/SPEC.md section 5.3). Each finding names the item
+// it is about in elementIds, the diagram that shows it in diagramId, and the values the
+// message needs (section 5.1).
 import { diagramShowing, diagrams, elementById, type Id, type ProjectDocument } from "@diagramble/model";
 import type { RuleDefinition } from "../finding.ts";
 
