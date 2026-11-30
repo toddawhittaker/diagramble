@@ -6,8 +6,7 @@ import type { SymbolKind } from "../store/kinds.ts";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 import type { Point } from "./geometry.ts";
 
-export type SymbolTool = SymbolKind;
-export type Tool = "select" | "move" | SymbolTool | "dataFlow" | "controlFlow";
+export type Tool = "select" | "move" | SymbolKind | "dataFlow" | "controlFlow";
 
 export const TOOLS: readonly { id: Tool; label: string; hint: string }[] = [
   { id: "select", label: "Select", hint: "" },
@@ -23,15 +22,15 @@ const ADD_COMMAND = {
   process: "addProcess",
   dataStore: "addDataStore",
   externalEntity: "addExternalEntity",
-} as const satisfies Record<SymbolTool, Command["type"]>;
+} as const satisfies Record<SymbolKind, Command["type"]>;
 
-export function isSymbolTool(tool: Tool): tool is SymbolTool {
-  return Object.hasOwn(SYMBOL_SIZE, tool);
+export function isSymbolTool(tool: Tool): tool is SymbolKind {
+  return tool in ADD_COMMAND;
 }
 
 /** Adds a symbol of the tool's kind at its fixed size, centred on the clicked point. */
 export function addSymbolCommand(
-  tool: SymbolTool,
+  tool: SymbolKind,
   args: { id: string; occurrenceId: string; diagramId: string; name: string; at: Point },
 ): Command {
   const { width, height } = SYMBOL_SIZE[tool];

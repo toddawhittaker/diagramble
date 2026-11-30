@@ -153,6 +153,15 @@
   border-color: var(--ink, CanvasText);
 }
 
+.tool-dialog input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.tool-dialog-error {
+  color: var(--error);
+  font-size: 0.875rem;
+}
+
 .tool-dialog-combo {
   display: flex;
 }
@@ -186,7 +195,7 @@
 
 .tool-dialog button[type="submit"] {
   background: var(--ink, CanvasText);
-  color: var(--on-ink, Canvas);
+  color: var(--on-ink);
 }
 
 .tool-dialog button[data-focus-visible] {

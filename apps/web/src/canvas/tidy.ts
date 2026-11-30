@@ -2,7 +2,7 @@
 // layered layout, and the moves that turn its answer into commands. Symbols keep their
 // size; only their places change, and routes are left alone.
 import type { ElkNode } from "elkjs/lib/elk-api";
-import type { Command } from "@diagramble/model";
+import { apply, type Command, type ProjectDocument } from "@diagramble/model";
 import type { DiagramView } from "./diagram.ts";
 
 const LAYOUT_OPTIONS = {
@@ -54,4 +54,18 @@ export function tidyMoves(view: DiagramView, laidOut: ElkNode): Command[] {
     });
   }
   return moves;
+}
+
+/**
+ * Why the model would refuse one of the moves, run one after another on a scratch copy,
+ * or nothing when it takes them all. Tidy sends every move or none, never half a layout.
+ */
+export function refusalOf(doc: ProjectDocument, moves: readonly Command[]): string | undefined {
+  let scratch = doc;
+  for (const move of moves) {
+    const result = apply(scratch, move, "student");
+    if (!result.ok) return result.message;
+    scratch = result.doc;
+  }
+  return undefined;
 }

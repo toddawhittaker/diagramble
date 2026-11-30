@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   boundingBox, center, clipToRect, CONTROL_FLOW_OFFSET, CONTROL_FLOW_SPREAD, controlFlowStart, END_MARGIN,
-  contains, freeEndSpot, halfway, linePoints, offsetLine, PARALLEL_GAP, pointAlong, nearestSide, NOTE_SIZE, pathThrough, rectAround, STACK_GAP, UNATTACHED_SIZE,
+  contains, freeEndSpot, linePoints, offsetLine, PARALLEL_GAP, pointAlong, nearestSide, NOTE_SIZE, pathThrough, rectAround, STACK_GAP, UNATTACHED_SIZE,
   type Rect,
 } from "./geometry.ts";
 
@@ -131,18 +131,18 @@ test("pathThrough draws an SVG path through the points", () => {
   expect(pathThrough([{ x: 0, y: 0 }, { x: 10.123, y: 5 }])).toBe("M 0 0 L 10.12 5");
 });
 
-describe("halfway", () => {
+describe("pointAlong at one half, where a flow's label goes", () => {
   test("is the middle of a straight line", () => {
-    expect(halfway([{ x: 0, y: 0 }, { x: 100, y: 0 }])).toEqual({ x: 50, y: 0 });
+    expect(pointAlong([{ x: 0, y: 0 }, { x: 100, y: 0 }], 0.5)).toEqual({ x: 50, y: 0 });
   });
 
   test("is halfway by length along a bent line", () => {
-    expect(halfway([{ x: 0, y: 0 }, { x: 0, y: 30 }, { x: 10, y: 30 }])).toEqual({ x: 0, y: 20 });
+    expect(pointAlong([{ x: 0, y: 0 }, { x: 0, y: 30 }, { x: 10, y: 30 }], 0.5)).toEqual({ x: 0, y: 20 });
   });
 
   test("is the only point of a line with no length", () => {
-    expect(halfway([{ x: 4, y: 4 }, { x: 4, y: 4 }])).toEqual({ x: 4, y: 4 });
-    expect(halfway([])).toEqual({ x: 0, y: 0 });
+    expect(pointAlong([{ x: 4, y: 4 }, { x: 4, y: 4 }], 0.5)).toEqual({ x: 4, y: 4 });
+    expect(pointAlong([], 0.5)).toEqual({ x: 0, y: 0 });
   });
 });
 

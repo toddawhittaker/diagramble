@@ -6,9 +6,10 @@ import { page, userEvent, type Locator } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
+import { SETTLE_MS } from "./settle.ts";
 import { shop, type Shop } from "./test-fixture.ts";
 
-function Harness({ store, diagramId }: { store: Store; diagramId: string }) {
+function Harness({ store, diagramId, makeId }: { store: Store; diagramId: string; makeId?: () => string }) {
   const doc = useSyncExternalStore(store.subscribe, () => store.getSession().doc);
   let n = 0;
   return (
@@ -17,7 +18,7 @@ function Harness({ store, diagramId }: { store: Store; diagramId: string }) {
         doc={doc}
         diagramId={diagramId}
         dispatch={store.dispatch}
-        makeId={() => `t${Date.now().toString(36)}${(n += 1)}`}
+        makeId={makeId ?? (() => `t${Date.now().toString(36)}${(n += 1)}`)}
         onOpenDiagram={() => {}}
       />
     </div>
@@ -47,8 +48,8 @@ const undoDepth = () => world.store.getSession().undo.length;
 const status = () => page.getByRole("status");
 const statusText = () => status().element().textContent ?? "";
 
-async function show(diagramId = world.level0) {
-  root.render(<Harness store={world.store} diagramId={diagramId} />);
+async function show(diagramId = world.level0, makeId?: () => string) {
+  root.render(<Harness store={world.store} diagramId={diagramId} makeId={makeId} />);
   // React Flow attaches its pointer handling once it has measured the symbols.
   await expect.poll(() => host.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0);
 }
@@ -124,6 +125,17 @@ describe("moving with the Move tool", () => {
     await expect.element(page.getByRole("radio", { name: "Select" })).toBeChecked();
   });
 
+  test("a click with the Move tool keeps its prompt and selects nothing", async () => {
+    await show();
+    await choose("Move");
+    const visits = page.getByRole("group", { name: "Data store D1 Visits" });
+    await visits.click();
+    await expect.element(status()).toHaveTextContent("Click where Data store D1 Visits goes. Escape cancels.");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(statusText()).toBe("Click where Data store D1 Visits goes. Escape cancels.");
+    expect(visits.element().classList.contains("selected")).toBe(false);
+  });
+
   test("Escape puts the symbol down where it was and moves nothing", async () => {
     await show();
     const before = undoDepth();
@@ -184,14 +196,61 @@ describe("adding a symbol by click", () => {
     expect(world.store.getSession()).toBe(before);
   });
 
-  test("the Process tool on the context diagram says why it adds nothing", async () => {
+  test("the Process tool on the context diagram refuses when chosen, with the model's reason", async () => {
     await show(world.context);
     const before = world.store.getSession();
     await choose("Process");
+    await expect.element(status()).toHaveTextContent("The context diagram shows only process 0, so a process cannot be added to it.");
+    await expect.element(page.getByRole("radio", { name: "Select" })).toBeChecked();
     await clickEmptyCanvas();
-    await userEvent.keyboard("Second Process{Enter}");
+    expect(page.getByRole("dialog").query()).toBeNull();
     expect(world.store.getSession()).toBe(before);
-    await expect.poll(statusText).toMatch(/context diagram/i);
+  });
+
+  test("the External entity tool on the context diagram opens its dialog", async () => {
+    await show(world.context);
+    await choose("External entity");
+    await expect.element(page.getByRole("radio", { name: "External entity" })).toBeChecked();
+    await clickEmptyCanvas();
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+  });
+
+  // WCAG 2.4.3: the focus lands somewhere useful when the dialog closes, not on the page.
+  test("adding puts the focus on the new symbol", async () => {
+    await show();
+    const shown = new Set(occurrencesOn(doc(), world.level0).map((o) => o.id));
+    await choose("Process");
+    await clickEmptyCanvas();
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await userEvent.keyboard("Weigh Pet{Enter}");
+    const added = newOccurrence(shown);
+    await expect.poll(() => document.activeElement?.getAttribute("data-id")).toBe(added?.id);
+  });
+
+  test("cancelling puts the focus on the tool still chosen", async () => {
+    await show();
+    await choose("Data store");
+    await clickEmptyCanvas();
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("radio", { name: "Data store" })).toHaveFocus();
+  });
+
+  // WCAG 3.3.1 and 4.1.3: a refusal shows on the dialog's field, not behind the modal.
+  test("a refusal shows on the name field, with the focus back in it", async () => {
+    await show(world.level0, () => "book");
+    const before = world.store.getSession();
+    await choose("Process");
+    await clickEmptyCanvas();
+    const dialog = page.getByRole("dialog");
+    await userEvent.keyboard("Weigh Pet");
+    await dialog.getByRole("button", { name: /^Add / }).click();
+    const field = dialog.getByRole("textbox", { name: "Name" });
+    await expect.element(field).toHaveAttribute("aria-invalid", "true");
+    await expect.element(field).toHaveAccessibleDescription("An id for a new item is already in use.");
+    await expect.element(field).toHaveFocus();
+    expect(world.store.getSession()).toBe(before);
   });
 });
 
@@ -223,6 +282,20 @@ describe("connecting by drag", () => {
     await page.getByRole("button", { name: "Add flow" }).click();
     const flow = Object.values(doc().elements).find((e) => e.kind === "dataFlow" && e.sourceId === "groom" && e.targetId === "visits");
     expect(flow?.kind === "dataFlow" && flow.dataId).toBe("d-slot");
+  });
+
+  test("an empty Carries shows on the field, with the focus back in it", async () => {
+    await show();
+    const before = world.store.getSession();
+    await choose("Data flow");
+    drag(page.getByRole("group", { name: "Process 2 Groom Pet" }), page.getByRole("group", { name: "Data store D1 Visits" }));
+    const dialog = page.getByRole("dialog", { name: "Add a data flow" });
+    await dialog.getByRole("button", { name: "Add flow" }).click();
+    const field = dialog.getByRole("combobox", { name: "Carries" });
+    await expect.element(field).toHaveAttribute("aria-invalid", "true");
+    await expect.element(field).toHaveAccessibleDescription(/Say which data this flow carries\./);
+    await expect.element(field).toHaveFocus();
+    expect(world.store.getSession()).toBe(before);
   });
 
   test("Escape in the Carries dialog sends nothing", async () => {
@@ -284,6 +357,25 @@ describe("Tidy this diagram", () => {
     expect(after.elements).toEqual(start.elements);
     world.store.dispatch({ type: "undo" });
     expect(undoDepth()).toBe(before + moved - 1);
+  });
+
+  test("a keyboard move still waiting is sent first, and the layout starts from it", async () => {
+    await show();
+    const groom = page.getByRole("group", { name: "Process 2 Groom Pet" });
+    const element = groom.element() as HTMLElement;
+    element.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => element.classList.contains("selected")).toBe(true);
+    const before = undoDepth();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    // A press that leaves the focus on the symbol, as a shortcut would.
+    (page.getByRole("button", { name: "Tidy this diagram" }).element() as HTMLElement).click();
+    await expect.poll(statusText).toMatch(/^Tidied the diagram: moved (\d+) symbols?\.$/);
+    const moved = Number(/moved (\d+)/.exec(statusText())?.[1]);
+    expect(world.store.getSession().undo[before]?.command.args).toMatchObject({ occurrenceId: "groom-o", y: 310 });
+    expect(undoDepth()).toBe(before + 1 + moved);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS * 2));
+    expect(undoDepth()).toBe(before + 1 + moved);
   });
 
   test("a second Tidy finds nothing to move", async () => {

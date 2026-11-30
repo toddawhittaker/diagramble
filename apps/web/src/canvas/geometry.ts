@@ -129,11 +129,6 @@ function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** The point halfway along the line, by length; where a flow's label goes. */
-export function halfway(points: readonly Point[]): Point {
-  return pointAlong(points, 0.5);
-}
-
 /** The point the given fraction of the way along the line, by length. */
 export function pointAlong(points: readonly Point[], fraction: number): Point {
   const first = points[0];
