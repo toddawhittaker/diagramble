@@ -1,10 +1,9 @@
 // The outline's rows (docs/SPEC.md section 3.5; docs/mockups/BRIEFS.md section 4): every
 // item shown on one diagram and every flow on it, each as one line of plain words.
 import {
-  childDiagram, elementById, isOffDiagramProcess, occurrencesOn, processNumber, storeLabel,
-  type Element, type ProjectDocument,
+  childDiagram, elementById, isOffDiagramProcess, occurrencesOn, processNumber, type ProjectDocument,
 } from "@diagramble/model";
-import { KIND_NAMES, type SymbolKind } from "../store/kinds.ts";
+import { isSymbolKind, itemLabel, KIND_NAMES, type SymbolKind } from "../store/kinds.ts";
 
 
 const KIND_ORDER: SymbolKind[] = ["externalEntity", "process", "dataStore"];
@@ -41,20 +40,7 @@ type EndOption = { id: string; label: string };
 
 export const NOT_ATTACHED = "Not attached";
 
-const isSymbolKind = (kind: Element["kind"]): kind is SymbolKind =>
-  kind === "process" || kind === "externalEntity" || kind === "dataStore";
-
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** How a process, data store or external entity is named on a line: with its number or label. */
-export function itemLabel(doc: ProjectDocument, id: string): string {
-  const element = elementById(doc, id);
-  if (element === undefined || !isSymbolKind(element.kind)) return "";
-  const name = element.name === "" ? `Unnamed ${KIND_NAMES[element.kind].toLowerCase()}` : element.name;
-  if (element.kind === "process") return `${processNumber(doc, id)} ${name}`;
-  if (element.kind === "dataStore") return `${storeLabel(doc, id)} ${name}`;
-  return name;
-}
 
 function endLabel(doc: ProjectDocument, diagramId: string, id: string | null): string {
   if (id === null) return NOT_ATTACHED;

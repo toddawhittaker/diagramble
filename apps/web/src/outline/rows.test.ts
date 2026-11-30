@@ -2,8 +2,9 @@ import { childDiagram, type Command } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
 import { createStore, newProjectSession } from "../store/store.ts";
 import { expandCommand } from "../store/expand.ts";
+import { itemLabel } from "../store/kinds.ts";
 import {
-  buildOutline, controlSentence, dataOptions, endOptions, flowSentence, itemLabel, itemSentence, NOT_ATTACHED,
+  buildOutline, controlSentence, dataOptions, endOptions, flowSentence, itemSentence, NOT_ATTACHED,
 } from "./rows.ts";
 
 // BRIEFS section 4 and SPEC.md 3.3 to 3.5: one line per item shown on the diagram and per

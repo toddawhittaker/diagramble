@@ -104,7 +104,7 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
   const cancelTo = (rowId: string) => () => close(rowId, "");
 
   const removeItem = (row: ItemRow) => {
-    const step = removeFromDiagram(doc, diagramId, row.id, row.label, dispatch);
+    const step = removeFromDiagram(doc, diagramId, row.id, row.occurrenceIds, dispatch);
     if (step.type === "confirm") return setMode({ type: "confirmDelete", row });
     say(step.message);
     if (step.type === "removed") setFocusTarget(nextRow(outline.items, row.id) ?? "items");

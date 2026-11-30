@@ -50,7 +50,8 @@ const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as 
  * The dots a data flow is drawn from (SPEC.md 3.5): a drag from one, or a press on one and
  * then a click on another symbol. They are on show only while flows can be drawn.
  * The first is in the Tab order after the symbol's own controls; the others are for the
- * pointer, so the keyboard meets one stop per symbol.
+ * pointer only, hidden from assistive technology, so the keyboard and a screen reader
+ * meet one per symbol.
  */
 function ConnectDots({ id, symbol, isConnectable }: { id: string; symbol: SymbolView; isConnectable: boolean }) {
   const actions = useContext(CanvasActionsContext);
@@ -67,6 +68,7 @@ function ConnectDots({ id, symbol, isConnectable }: { id: string; symbol: Symbol
       aria-label={name}
       aria-pressed={actions.linkingFrom === id}
       tabIndex={index === 0 ? 0 : -1}
+      aria-hidden={index === 0 ? undefined : true}
       // The press is the dot's own: it neither selects the symbol nor counts as a click on it.
       onClick={(event) => {
         event.stopPropagation();

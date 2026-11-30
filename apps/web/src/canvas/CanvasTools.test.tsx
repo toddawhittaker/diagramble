@@ -2,12 +2,12 @@ import { occurrencesOn, type ProjectDocument } from "@diagramble/model";
 import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent, type Locator } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
 import { SETTLE_MS } from "./settle.ts";
-import { shop, type Shop } from "./test-fixture.ts";
+import { centre, drag, shop, type Shop } from "./test-fixture.ts";
 
 function Harness({ store, diagramId, makeId }: { store: Store; diagramId: string; makeId?: () => string }) {
   const doc = useSyncExternalStore(store.subscribe, () => store.getSession().doc);
@@ -47,6 +47,8 @@ const doc = (): ProjectDocument => world.store.getSession().doc;
 const undoDepth = () => world.store.getSession().undo.length;
 const status = () => page.getByRole("status");
 const statusText = () => status().element().textContent ?? "";
+const groomSymbol = () => page.getByRole("group", { name: "Process 2 Groom Pet" });
+const visitsSymbol = () => page.getByRole("group", { name: "Data store D1 Visits" });
 
 async function show(diagramId = world.level0, makeId?: () => string) {
   root.render(<Harness store={world.store} diagramId={diagramId} makeId={makeId} />);
@@ -56,11 +58,6 @@ async function show(diagramId = world.level0, makeId?: () => string) {
 
 async function choose(tool: string) {
   await page.getByRole("radio", { name: tool, exact: true }).click();
-}
-
-function centre(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }
 
 /** A click on an empty part of the canvas, near its bottom-right corner; returns where, on screen. */
@@ -75,22 +72,21 @@ function newOccurrence(before: Set<string>) {
   return occurrencesOn(doc(), world.level0).find((o) => !before.has(o.id));
 }
 
-/** A mouse drag from the centre of one symbol to the centre of another. */
-function drag(from: Locator, to: Locator) {
-  const start = centre(from.element());
-  const end = centre(to.element());
-  const mouse = (type: string, target: EventTarget, at: { x: number; y: number }) =>
-    target.dispatchEvent(new MouseEvent(type, {
-      bubbles: true, cancelable: true, view: window, button: 0, buttons: type === "mouseup" ? 0 : 1,
-      clientX: at.x, clientY: at.y,
-    }));
-  mouse("mousedown", document.elementFromPoint(start.x, start.y) as Element, start);
-  for (let step = 1; step <= 8; step += 1) {
-    const at = { x: start.x + ((end.x - start.x) * step) / 8, y: start.y + ((end.y - start.y) * step) / 8 };
-    mouse("mousemove", document.elementFromPoint(at.x, at.y) ?? document.body, at);
-  }
-  mouse("mouseup", document.elementFromPoint(end.x, end.y) ?? document.body, end);
-}
+// WCAG 2.4.3: the tools come before the diagram in the Tab order, in their place at the top left.
+test("the tool strip comes before the diagram in the page, at the canvas's top left", async () => {
+  await show();
+  const strip = host.querySelector(".tool-strip") as HTMLElement;
+  const viewport = host.querySelector(".react-flow__viewport") as HTMLElement;
+  expect(strip.compareDocumentPosition(viewport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const canvas = page.getByRole("region", { name: "Diagram canvas" });
+  (canvas.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(page.getByRole("radio", { name: "Select" })).toHaveFocus();
+  const box = canvas.element().getBoundingClientRect();
+  const placed = strip.getBoundingClientRect();
+  expect(placed.left - box.left).toBeLessThan(40);
+  expect(placed.top - box.top).toBeLessThan(40);
+});
 
 // BRIEFS section 3: the tools, one chosen at a time, with Move as the single-pointer way
 // to move a symbol (WCAG 2.5.7).
@@ -260,7 +256,7 @@ describe("connecting by drag", () => {
     await show();
     const before = undoDepth();
     await choose("Data flow");
-    drag(page.getByRole("group", { name: "Process 2 Groom Pet" }), page.getByRole("group", { name: "Data store D1 Visits" }));
+    await drag(centre(groomSymbol().element()), centre(visitsSymbol().element()));
     const dialog = page.getByRole("dialog", { name: "Add a data flow" });
     await expect.element(dialog).toBeVisible();
     await userEvent.keyboard("Groom Notes");
@@ -275,7 +271,7 @@ describe("connecting by drag", () => {
   test("can carry data the dictionary already has, chosen from the list", async () => {
     await show();
     await choose("Data flow");
-    drag(page.getByRole("group", { name: "Process 2 Groom Pet" }), page.getByRole("group", { name: "Data store D1 Visits" }));
+    await drag(centre(groomSymbol().element()), centre(visitsSymbol().element()));
     await expect.element(page.getByRole("dialog")).toBeVisible();
     await userEvent.keyboard("Book");
     await page.getByRole("option", { name: "Booked Slot" }).click();
@@ -288,7 +284,7 @@ describe("connecting by drag", () => {
     await show();
     const before = world.store.getSession();
     await choose("Data flow");
-    drag(page.getByRole("group", { name: "Process 2 Groom Pet" }), page.getByRole("group", { name: "Data store D1 Visits" }));
+    await drag(centre(groomSymbol().element()), centre(visitsSymbol().element()));
     const dialog = page.getByRole("dialog", { name: "Add a data flow" });
     await dialog.getByRole("button", { name: "Add flow" }).click();
     const field = dialog.getByRole("combobox", { name: "Carries" });
@@ -302,7 +298,7 @@ describe("connecting by drag", () => {
     await show();
     const before = world.store.getSession();
     await choose("Data flow");
-    drag(page.getByRole("group", { name: "Process 2 Groom Pet" }), page.getByRole("group", { name: "Data store D1 Visits" }));
+    await drag(centre(groomSymbol().element()), centre(visitsSymbol().element()));
     await expect.element(page.getByRole("dialog")).toBeVisible();
     await userEvent.keyboard("{Escape}{Escape}");
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

@@ -5,6 +5,7 @@
 import {
   apply, occurrencesOn, type Command, type ProjectDocument, type SessionResult,
 } from "@diagramble/model";
+import { itemLabel } from "./kinds.ts";
 
 export type RemoveStep =
   | { type: "removed"; message: string }
@@ -15,12 +16,15 @@ export type RemoveStep =
 const dataFlowsOn = (doc: ProjectDocument, diagramId: string) =>
   Object.values(doc.elements).filter((e) => e.kind === "dataFlow" && e.diagramId === diagramId).length;
 
-/** The first step of removing an item, named by `label`, from this diagram. */
+/**
+ * The first step of taking an item's symbols, by occurrence id, off this diagram: the
+ * outline passes every one of the item's symbols here, the canvas the one it was asked on.
+ */
 export function removeFromDiagram(
   doc: ProjectDocument,
   diagramId: string,
   elementId: string,
-  label: string,
+  occurrenceIds: readonly string[],
   dispatch: (command: Command) => SessionResult,
 ): RemoveStep {
   if (doc.elements[elementId]?.kind === "process") {
@@ -28,15 +32,22 @@ export function removeFromDiagram(
     return trial.ok ? { type: "confirm" } : { type: "refused", message: trial.message };
   }
   let after = doc;
-  for (const occurrence of occurrencesOn(doc, diagramId).filter((o) => o.elementId === elementId)) {
-    const result = dispatch({ type: "removeOccurrence", args: { occurrenceId: occurrence.id } });
+  for (const occurrenceId of occurrenceIds) {
+    const result = dispatch({ type: "removeOccurrence", args: { occurrenceId } });
     if (!result.ok) return { type: "refused", message: result.message };
     after = result.session.doc;
   }
+  const label = itemLabel(doc, elementId);
   // SPEC.md 4.1: removeOccurrence takes the flows attached to it on this diagram too.
   const flowsGone = dataFlowsOn(doc, diagramId) - dataFlowsOn(after, diagramId);
   const withFlows = flowsGone === 0 ? "" : ` and its ${flowsGone === 1 ? "one flow" : `${flowsGone} flows`}`;
-  return { type: "removed", message: `Removed ${label}${withFlows} from this diagram; ${label} is still in the project.` };
+  const stillHere = occurrencesOn(after, diagramId).some((o) => o.elementId === elementId);
+  return {
+    type: "removed",
+    message: stillHere
+      ? `Removed one symbol of ${label}${withFlows}; ${label} is still on this diagram.`
+      : `Removed ${label}${withFlows} from this diagram; ${label} is still in the project.`,
+  };
 }
 
 /** The confirmation a process's removal asks for. */

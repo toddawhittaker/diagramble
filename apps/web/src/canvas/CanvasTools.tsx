@@ -13,9 +13,8 @@ import {
 import { apply, occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Button, Dialog, Heading, Modal, ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import { itemLabel } from "../outline/rows.ts";
 import { newId } from "../store/ids.ts";
-import { KIND_NAMES } from "../store/kinds.ts";
+import { itemLabel, KIND_NAMES } from "../store/kinds.ts";
 import { deleteProcess, deleteProcessQuestion, removeFromDiagram } from "../store/remove.ts";
 import { useStatusMessage } from "../status/StatusLine.tsx";
 import { buildDiagram } from "./diagram.ts";
@@ -50,15 +49,9 @@ type Asking =
 
 const ADDABLE: readonly SymbolKind[] = ["process", "dataStore", "externalEntity"];
 
-/** Puts the focus back where a menu opened, or on the canvas when that symbol has gone. */
-function refocus(request: MenuRequest) {
-  // After the menu's own focus handling, which runs on the next frame.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    (request.returnTo.isConnected ? request.returnTo : request.canvas).focus();
-  }));
-}
-
 const kindWord = (tool: SymbolKind) => KIND_NAMES[tool].toLowerCase();
+/** "a process", "an external entity". */
+const withArticle = (word: string) => `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 
 export function CanvasTools(props: Props) {
   return (
@@ -78,9 +71,10 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   const [moving, setMoving] = useState<{ id: string; label: string } | null>(null);
   const canvas = useRef<CanvasHandle>(null);
   const strip = useRef<HTMLDivElement>(null);
-  // Where the focus goes once the symbol dialog has closed (WCAG 2.4.3): the new symbol,
-  // or the tool still chosen.
-  const focusNext = useRef<{ node: string } | "tool" | HTMLElement | null>(null);
+  // Where the focus goes next (WCAG 2.4.3): once the symbol dialog has closed, the new
+  // symbol or the tool still chosen; once a menu has closed, where it opened, or the canvas
+  // when that symbol has gone.
+  const focusNext = useRef<{ node: string } | "tool" | MenuRequest | null>(null);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   // Where the focus goes when a dialog a menu opened closes with nowhere else to go.
   const dialogFrom = useRef<MenuRequest | null>(null);
@@ -100,15 +94,15 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
     const from = dialogFrom.current;
     if (asking === null && from !== null) {
       dialogFrom.current = null;
-      focusNext.current ??= from.returnTo.isConnected ? from.returnTo : from.canvas;
+      focusNext.current ??= from;
     }
     const next = focusNext.current;
     if (next === null) return;
-    const find = () => next instanceof HTMLElement ? next
-      : next === "tool" ? strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')
-      : strip.current?.closest(".react-flow")?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(next.node)}"]`);
-    // The dialog hands the focus back on the next frame, and React Flow may draw a new
-    // symbol a frame or two later; this goes after both.
+    const find = () => next === "tool" ? strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')
+      : "node" in next ? strip.current?.closest(".canvas")?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(next.node)}"]`)
+      : next.returnTo.isConnected ? next.returnTo : next.canvas;
+    // A dialog or a menu hands the focus back on the next frame, and React Flow may draw a
+    // new symbol a frame or two later; this goes after both.
     let frames = 0;
     let frame = 0;
     const attempt = () => {
@@ -131,6 +125,7 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   const choose = (next: Tool) => {
     const refusal = isSymbolTool(next) ? symbolRefusal(next) : undefined;
     if (refusal !== undefined) return setMessage(refusal);
+    canvas.current?.dropLink();
     setTool(next);
     setMoving(null);
     setMessage(TOOLS.find((t) => t.id === next)?.hint ?? "");
@@ -161,7 +156,8 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   };
 
   const isSymbol = (nodeId: string) => occurrenceById(doc, nodeId) !== undefined;
-  const isValidConnection: IsValidConnection = (c) => isSymbol(c.source) && isSymbol(c.target);
+  // A flow from a symbol to itself is never what a drag that wobbled back meant.
+  const isValidConnection: IsValidConnection = (c) => c.source !== c.target && isSymbol(c.source) && isSymbol(c.target);
   const onConnect: OnConnect = (c) => setAsking({ kind: "flow", source: c.source, target: c.target });
 
   const onPaneClick = (event: MouseEvent) => {
@@ -259,15 +255,23 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
     const request = menu;
     if (request === null) return;
     setMenu(null);
+    const refocus = () => {
+      focusNext.current = request;
+    };
     const openDialog = (next: Asking) => {
       dialogFrom.current = request;
       setAsking(next);
     };
+    const refusal = menuEntries(request).entries.find((entry) => entry.id === id)?.refusal;
+    if (refusal !== undefined) {
+      setMessage(refusal);
+      return refocus();
+    }
     if (id.startsWith("add:")) {
       return openDialog({ kind: "symbol", tool: id.slice(4) as SymbolKind, at: flow.screenToFlowPosition(request.at) });
     }
     if (id === "tidy") {
-      refocus(request);
+      refocus();
       return void tidy();
     }
     const symbol = request.occurrenceId === null ? undefined : symbolOn(request.occurrenceId);
@@ -280,26 +284,27 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
           setMoving(null);
         }
         canvas.current?.pressDot(symbol.id);
-        return refocus(request);
+        return refocus();
       case "control":
         return openDialog({ kind: "control", target: symbol.id });
       case "rename":
         return openDialog({ kind: "rename", elementId: symbol.elementId, what: `${kindWord(symbol.kind)} ${label}` });
       case "expand":
         if (symbol.childDiagramId !== null) return onOpenDiagram(symbol.childDiagramId);
-        return canvas.current?.expand(symbol.elementId);
+        if (canvas.current?.expand(symbol.elementId) === false) refocus();
+        return;
       case "move":
         setTool("move");
         setMoving({ id: symbol.id, label: symbol.label });
-        setMessage(`Click where ${symbol.label} goes. Escape cancels.`);
-        return refocus(request);
+        setMessage(`Click where ${symbol.label} goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.`);
+        return refocus();
       case "remove": {
-        const step = removeFromDiagram(latest.current, diagramId, symbol.elementId, label, dispatchNoting);
+        const step = removeFromDiagram(latest.current, diagramId, symbol.elementId, [symbol.id], dispatchNoting);
         if (step.type === "confirm") {
           return openDialog({ kind: "confirmDelete", elementId: symbol.elementId, label, hasChild: symbol.childDiagramId !== null });
         }
         setMessage(step.message);
-        return refocus(request);
+        return refocus();
       }
     }
   };
@@ -361,7 +366,7 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
         </Panel>
         {asking?.kind === "symbol" && (
           <ToolDialog
-            title={`Add a ${kindWord(asking.tool)}`}
+            title={`Add ${withArticle(kindWord(asking.tool))}`}
             submit={`Add ${kindWord(asking.tool)}`}
             onCancel={() => {
               // From a menu, the focus goes back where the menu opened instead.
@@ -448,8 +453,8 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
           entries={shownMenu.entries}
           onAction={onMenuAction}
           onDismiss={() => {
+            focusNext.current = menu;
             setMenu(null);
-            refocus(menu);
           }}
         />
       )}

@@ -133,6 +133,21 @@ test("an empty name is refused next to the field, announced, and the field stays
   await expect.element(banner().getByRole("alert")).not.toBeInTheDocument();
 });
 
+// WCAG 1.4.12: the refusal stays whole when a reader widens the text's spacing.
+test("the refusal is not clipped under wider text spacing", async () => {
+  open();
+  const spacing = document.createElement("style");
+  spacing.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }";
+  document.head.append(spacing);
+  closers.push(() => spacing.remove());
+  await userEvent.click(pencil());
+  await userEvent.fill(field(), "   ");
+  await userEvent.keyboard("{Enter}");
+  const alert = banner().getByRole("alert").element() as HTMLElement;
+  expect(alert.getClientRects().length).toBeGreaterThan(0);
+  expect(alert.scrollHeight).toBeLessThanOrEqual(alert.clientHeight);
+});
+
 test("a project with no name shows 'Untitled project' in muted text, with the same pencil", async () => {
   store.getSession().doc.settings.name = "";
   open();

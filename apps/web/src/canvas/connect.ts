@@ -3,7 +3,7 @@
 // tool's dialog. The press-then-click way is the single-pointer alternative to the drag
 // (WCAG 2.5.7). This file holds what the press decides; the canvas does the rest.
 
-export const LINK_PROMPT = "Click the symbol this flow goes to. Escape cancels.";
+export const LINK_PROMPT = "Click the symbol this flow goes to, or focus it and press Enter. Escape cancels.";
 export const LINK_CANCELLED = "Data flow cancelled; nothing connected.";
 
 /** The accessible name of each of a symbol's dots. */

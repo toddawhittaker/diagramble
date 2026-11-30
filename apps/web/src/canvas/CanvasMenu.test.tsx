@@ -6,10 +6,12 @@ import { page, userEvent, type Locator } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
 import { LINK_CANCELLED, LINK_PROMPT } from "./connect.ts";
-import { shop, type Shop } from "./test-fixture.ts";
+import { centre, shop, type Shop } from "./test-fixture.ts";
 import { addSymbolCommand } from "./tools.ts";
 
-function Harness({ store, diagramId, onOpen }: { store: Store; diagramId: string; onOpen: (id: string) => void }) {
+function Harness({ store, diagramId, onOpen, dispatch = store.dispatch }: {
+  store: Store; diagramId: string; onOpen: (id: string) => void; dispatch?: Store["dispatch"];
+}) {
   const doc = useSyncExternalStore(store.subscribe, () => store.getSession().doc);
   let n = 0;
   return (
@@ -17,7 +19,7 @@ function Harness({ store, diagramId, onOpen }: { store: Store; diagramId: string
       <CanvasTools
         doc={doc}
         diagramId={diagramId}
-        dispatch={store.dispatch}
+        dispatch={dispatch}
         makeId={() => `t${Date.now().toString(36)}${(n += 1)}`}
         onOpenDiagram={onOpen}
       />
@@ -55,14 +57,9 @@ const menu = () => page.getByRole("menu");
 const item = (name: string | RegExp) => page.getByRole("menuitem", { name });
 const pane = () => host.querySelector(".react-flow__pane") as HTMLElement;
 
-async function show(diagramId = world.level0) {
-  root.render(<Harness store={world.store} diagramId={diagramId} onOpen={(id) => opened.push(id)} />);
+async function show(diagramId = world.level0, dispatch?: Store["dispatch"]) {
+  root.render(<Harness store={world.store} diagramId={diagramId} onOpen={(id) => opened.push(id)} dispatch={dispatch} />);
   await expect.poll(() => host.querySelectorAll(".react-flow__node-symbol").length).toBeGreaterThan(0);
-}
-
-function centre(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }
 
 /** A spot on the empty canvas, well away from the symbols. */
@@ -76,6 +73,14 @@ function rightClick(at: { x: number; y: number }): boolean {
   const target = document.elementFromPoint(at.x, at.y) ?? document.body;
   return !target.dispatchEvent(new MouseEvent("contextmenu", {
     bubbles: true, cancelable: true, view: window, button: 2, clientX: at.x, clientY: at.y,
+  }));
+}
+
+/** A press of the mouse's right button, as a real right-click starts with. */
+function rightPress(at: { x: number; y: number }) {
+  const target = document.elementFromPoint(at.x, at.y) ?? document.body;
+  target.dispatchEvent(new PointerEvent("pointerdown", {
+    bubbles: true, cancelable: true, pointerType: "mouse", button: 2, buttons: 2, isPrimary: true, clientX: at.x, clientY: at.y,
   }));
 }
 
@@ -210,6 +215,66 @@ describe("opening a menu", () => {
     touch("pointerup", at);
   });
 
+  test("a right-click straight after a menu opened from the keyboard closed opens a menu", async () => {
+    await show();
+    await focusOn(groom());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(menu()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    const at = centre(visits().element());
+    rightPress(at);
+    expect(rightClick(at)).toBe(true);
+    await expect.element(menu()).toHaveAccessibleName("Actions for Data store D1 Visits");
+  });
+
+  test("the contextmenu a browser sends after a long press opens no second menu", async () => {
+    await show();
+    const at = emptySpot();
+    touch("pointerdown", at);
+    await expect.element(menu(), { timeout: 1500 }).toHaveAccessibleName("Canvas actions");
+    expect(rightClick(at)).toBe(true);
+    await wait(50);
+    expect(page.getByRole("menu").all()).toHaveLength(1);
+    touch("pointerup", at);
+  });
+
+  test("after a long press is lifted, a later click from the keyboard is not swallowed", async () => {
+    await show();
+    const at = emptySpot();
+    touch("pointerdown", at);
+    await expect.element(menu(), { timeout: 1500 }).toBeVisible();
+    touch("pointerup", at);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    await wait(400);
+    await groom().hover();
+    (groom().element().querySelector(".connect-dot") as HTMLElement).click();
+    await expect.element(status()).toHaveTextContent(LINK_PROMPT);
+  });
+
+  test("a right-click or a long press inside a dialog the canvas opened opens no canvas menu", async () => {
+    await show();
+    rightClick(centre(groom().element()));
+    await item("Rename").click();
+    const field = page.getByRole("dialog").getByRole("textbox", { name: "Name" });
+    await expect.element(field).toBeVisible();
+    const at = centre(field.element());
+    expect(rightClick(at)).toBe(false);
+    touch("pointerdown", at);
+    await wait(650);
+    touch("pointerup", at);
+    await expect.element(menu()).not.toBeInTheDocument();
+  });
+
+  test("the menu's popover is named for the menu", async () => {
+    await show();
+    rightClick(emptySpot());
+    await expect.element(menu()).toBeVisible();
+    const popover = menu().element().closest(".canvas-menu-popover") as HTMLElement;
+    expect(popover.getAttribute("aria-label")).toBe("Canvas actions");
+  });
+
   test("a long press on the empty canvas opens the canvas menu", async () => {
     await show();
     const at = emptySpot();
@@ -238,6 +303,16 @@ describe("closing a menu", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(menu()).not.toBeInTheDocument();
     await expect.element(canvas()).toHaveFocus();
+  });
+
+  test("Tab closes a symbol's menu and puts the focus back on the symbol", async () => {
+    await show();
+    await focusOn(groom());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(menu()).toBeVisible();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    await expect.element(groom()).toHaveFocus();
   });
 
   test("a right-click after pressing a dot cancels the waiting data flow", async () => {
@@ -291,17 +366,34 @@ describe("the canvas menu's items", () => {
     expect(Math.abs(placed.y - middle.y)).toBeLessThan(3);
   });
 
-  test("on the context diagram, Add process is disabled with the model's reason", async () => {
+  test("on the context diagram, Add process stays reachable, says it is not available, and gives the model's reason", async () => {
     await show(world.context);
     const probe = addSymbolCommand("process", { id: "p", occurrenceId: "po", diagramId: world.context, name: "", at: { x: 0, y: 0 } });
     const refusal = apply(doc(), probe, "student");
     expect(refusal.ok).toBe(false);
-    rightClick(emptySpot());
-    const addProcess = item(/^Add process here/);
-    await expect.element(addProcess).toHaveAttribute("aria-disabled", "true");
-    await expect.element(addProcess).toHaveAccessibleDescription(refusal.ok ? "" : refusal.message);
-    await expect.element(item("Add data store here")).not.toHaveAttribute("aria-disabled");
+    const reason = refusal.ok ? "" : refusal.message;
+    const before = doc();
+    await focusOn(canvas());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    const addProcess = item("Add process here, not available");
+    await expect.element(addProcess).toHaveFocus();
+    await expect.element(addProcess).not.toHaveAttribute("aria-disabled");
+    await expect.element(addProcess).toHaveAccessibleDescription(reason);
+    await userEvent.keyboard("{ArrowDown}");
     await expect.element(item("Add data store here")).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(status()).toHaveTextContent(reason);
+    await expect.element(canvas()).toHaveFocus();
+    expect(doc()).toBe(before);
+  });
+
+  test("Add external entity here opens a dialog titled with an, not a", async () => {
+    await show();
+    rightClick(emptySpot());
+    await item("Add external entity here").click();
+    await expect.element(page.getByRole("dialog", { name: "Add an external entity" })).toBeVisible();
   });
 
   test("Tidy this diagram tidies it", async () => {
@@ -376,6 +468,17 @@ describe("a symbol's menu items", () => {
     expect(opened).toEqual([made]);
   });
 
+  test("an Expand the model refuses says why, and the focus goes back to the process", async () => {
+    await show(world.level0, (command) =>
+      command.type === "expandProcess" ? { ok: false, code: "refused", message: "This process cannot be expanded." } : world.store.dispatch(command));
+    await focusOn(groom());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await item("Expand").click();
+    await expect.element(status()).toHaveTextContent("This process cannot be expanded.");
+    expect(opened).toEqual([]);
+    await expect.element(groom()).toHaveFocus();
+  });
+
   test("Open diagram opens a process's existing child diagram", async () => {
     await show();
     rightClick(centre(book().element()));
@@ -387,7 +490,9 @@ describe("a symbol's menu items", () => {
     await show();
     rightClick(centre(groom().element()));
     await item("Move").click();
-    await expect.element(status()).toHaveTextContent("Click where Process 2 Groom Pet goes. Escape cancels.");
+    await expect.element(status()).toHaveTextContent(
+      "Click where Process 2 Groom Pet goes. To move it from the keyboard instead, press Escape, then Enter and the arrow keys.",
+    );
     await expect.element(page.getByRole("radio", { name: "Move" })).toBeChecked();
     const box = pane().getBoundingClientRect();
     const spot = emptySpot();
@@ -406,6 +511,19 @@ describe("a symbol's menu items", () => {
     expect(doc().elements["owner"]).toBeDefined();
     expect(occurrencesOn(doc(), world.level0).some((o) => o.elementId === "owner")).toBe(false);
     await expect.element(canvas()).toHaveFocus();
+  });
+
+  test("Remove from this diagram on one of two copies removes only the one right-clicked", async () => {
+    world.store.dispatch({
+      type: "placeExisting",
+      args: { occurrenceId: "visits-2", diagramId: world.level0, elementId: "visits", x: 500, y: 400, width: 200, height: 56 },
+    });
+    await show();
+    const copy = host.querySelector('.react-flow__node[data-id="visits-2"]') as HTMLElement;
+    rightClick(centre(copy));
+    await item("Remove from this diagram").click();
+    await expect.element(status()).toHaveTextContent("Removed one symbol of D1 Visits; D1 Visits is still on this diagram.");
+    expect(occurrencesOn(doc(), world.level0).filter((o) => o.elementId === "visits").map((o) => o.id)).toEqual(["visits-o"]);
   });
 
   test("Remove from this diagram asks before deleting a process, and Cancel keeps it", async () => {

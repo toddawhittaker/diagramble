@@ -124,8 +124,6 @@
 
 .topbar-rename-refusal {
   min-width: 0;
-  max-block-size: 2.4em;
-  overflow: hidden;
   color: var(--error);
   font-size: 13px;
   line-height: 1.2;
