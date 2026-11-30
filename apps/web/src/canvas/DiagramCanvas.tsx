@@ -1,20 +1,22 @@
 // One diagram on a React Flow canvas (docs/SPEC.md sections 3.5 and 4.1). It draws what
 // buildDiagram says and changes the model only through commands: a drag sends one
 // moveOccurrence when it ends, and keyboard moves send one when the keys have been quiet
-// or the symbol loses focus, so each move is one undo step.
+// or the symbol loses focus, so each move is one undo step. A symbol's connection dots
+// hand a new data flow's two ends to the tools' onConnect, by drag or by two clicks.
 import {
   MarkerType, ReactFlow,
-  type OnNodeDrag, type OnNodesChange, type ReactFlowProps,
+  type NodeMouseHandler, type OnNodeDrag, type OnNodesChange, type ReactFlowProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
 import {
   useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState,
-  type KeyboardEvent, type ReactNode, type Ref,
+  type KeyboardEvent, type MouseEvent, type ReactNode, type Ref,
 } from "react";
 import { expandCommand } from "../store/expand.ts";
 import { newId } from "../store/ids.ts";
 import { StatusLine, useStatusMessage, type StatusMessage } from "../status/StatusLine.tsx";
+import { LINK_CANCELLED, pressDot } from "./connect.ts";
 import { buildDiagram } from "./diagram.ts";
 import { edgeTypes, type FlowEdge } from "./FlowEdge.tsx";
 import type { Point } from "./geometry.ts";
@@ -89,6 +91,10 @@ export function DiagramCanvas({
   const setMessage = status.onMessage ?? setOwnMessage;
   // The accessible name of each symbol on show, to say which one was selected.
   const labels = useRef(new Map<string, string>());
+  // The symbol a data flow waits to go from, after a press on one of its dots.
+  const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
+  // While a line is dragged from a dot, every symbol takes the drop.
+  const [drawingLine, setDrawingLine] = useState(false);
   const latest = useRef({ doc, dispatch, onOpenDiagram, makeId, setMessage });
   useLayoutEffect(() => {
     latest.current = { doc, dispatch, onOpenDiagram, makeId, setMessage };
@@ -162,6 +168,52 @@ export function DiagramCanvas({
     [commit],
   );
 
+  const connect = flowProps?.onConnect;
+  const connectable = flowProps?.nodesConnectable === true;
+  const linkTo = (target: string) => {
+    if (linkingFrom === null) return;
+    setLinkingFrom(null);
+    connect?.({ source: linkingFrom, target, sourceHandle: null, targetHandle: null });
+  };
+  const cancelLink = useCallback(() => {
+    setLinkingFrom(null);
+    latest.current.setMessage(LINK_CANCELLED);
+  }, []);
+
+  // A tool that draws no flows, such as Move, drops a waiting one.
+  if (!connectable && linkingFrom !== null) setLinkingFrom(null);
+
+  useEffect(() => {
+    if (linkingFrom === null) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") cancelLink();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [linkingFrom, cancelLink]);
+
+  // While a flow waits, a click on a symbol ends it there and does nothing else, and a
+  // click on the empty canvas cancels it.
+  const onNodeClick: NodeMouseHandler<SymbolNode | EndNode> = (event, node) => {
+    if (linkingFrom === null) return flowProps?.onNodeClick?.(event, node);
+    if (node.type === "symbol") linkTo(node.id);
+  };
+  const onPaneClick = (event: MouseEvent) => {
+    if (linkingFrom === null) return flowProps?.onPaneClick?.(event);
+    cancelLink();
+  };
+  // Enter on a focused symbol ends a waiting flow there, so a keyboard user who pressed a
+  // dot can finish too.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const target = event.target;
+    if (linkingFrom === null || event.key !== "Enter" || !(target instanceof HTMLElement)) return;
+    const id = target.classList.contains("react-flow__node-symbol") ? target.dataset.id : undefined;
+    if (id === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    linkTo(id);
+  };
+
   const actions = useMemo<CanvasActions>(
     () => ({
       openDiagram: (id) => latest.current.onOpenDiagram(id),
@@ -172,8 +224,15 @@ export function DiagramCanvas({
         if (result.ok) onOpenDiagram(command.args.diagramId);
         else setMessage(result.message);
       },
+      pressDot(occurrenceId) {
+        const step = pressDot(linkingFrom, occurrenceId);
+        setLinkingFrom(step.from);
+        if (step.message !== undefined) latest.current.setMessage(step.message);
+        if (step.connect !== undefined) connect?.({ ...step.connect, sourceHandle: null, targetHandle: null });
+      },
+      linkingFrom,
     }),
-    [],
+    [linkingFrom, connect],
   );
 
   const view = buildDiagram(doc, diagramId, moved.current);
@@ -218,7 +277,13 @@ export function DiagramCanvas({
 
   return (
     <CanvasActionsContext value={actions}>
-      <section className="canvas" aria-label="Diagram canvas" onBlur={() => settler.flush()} onKeyDownCapture={keepFocusOnEscape}>
+      <section
+        className="canvas"
+        aria-label="Diagram canvas"
+        onBlur={() => settler.flush()}
+        onKeyDownCapture={keepFocusOnEscape}
+        onKeyDown={onKeyDown}
+      >
         <ReactFlow<SymbolNode | EndNode, FlowEdge>
           nodes={nodes}
           edges={edges}
@@ -234,6 +299,12 @@ export function DiagramCanvas({
           maxZoom={2}
           fitView
           {...flowProps}
+          className={[flowProps?.className, drawingLine ? "is-connecting" : undefined].filter(Boolean).join(" ")}
+          connectOnClick={false}
+          onConnectStart={() => setDrawingLine(true)}
+          onConnectEnd={() => setDrawingLine(false)}
+          onNodeClick={onNodeClick}
+          onPaneClick={onPaneClick}
         >
           <ZoomControl />
           {children}

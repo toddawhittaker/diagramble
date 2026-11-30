@@ -247,6 +247,51 @@
   visibility: hidden;
 }
 
+/* A symbol's connection dots (docs/SPEC.md section 3.5), on show while it is hovered,
+   selected or focused and flows can be drawn. Each 24-pixel target (WCAG 2.5.8) sits just
+   outside its edge, so a drag on the symbol's body still moves it. */
+.canvas .connect-dot {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  inline-size: 24px;
+  block-size: 24px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.canvas .connect-dot::before {
+  content: "";
+  box-sizing: border-box;
+  inline-size: 10px;
+  block-size: 10px;
+  border: var(--canvas-line) solid var(--canvas-select);
+  border-radius: 50%;
+  background: var(--canvas-paper);
+}
+
+.canvas .connect-dot:hover::before,
+.canvas .connect-dot[aria-pressed="true"]::before {
+  background: var(--canvas-select);
+}
+
+.canvas .connect-dot:focus-visible {
+  outline: 2px solid var(--canvas-select);
+  outline-offset: 0;
+}
+
+.canvas .connect-dot.react-flow__handle-top { transform: translate(-50%, -100%); }
+.canvas .connect-dot.react-flow__handle-right { transform: translate(100%, -50%); }
+.canvas .connect-dot.react-flow__handle-bottom { transform: translate(-50%, 100%); }
+.canvas .connect-dot.react-flow__handle-left { transform: translate(-100%, -50%); }
+
+.canvas .react-flow__node:is(:hover, .selected, :focus-within) .connect-dot.connectable,
+.canvas .connect-dot.connectable[aria-pressed="true"] {
+  visibility: visible;
+}
+
 /* Windows forced colours drop the theme's colours; the selection keeps a system colour. */
 @media (forced-colors: active) {
   .canvas .react-flow__node.selected > .symbol {

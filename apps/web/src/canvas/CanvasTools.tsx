@@ -205,7 +205,9 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
     // Selecting would say "Selected …" over the other tools' prompts.
     elementsSelectable: tool === "select",
     nodesDraggable: tool === "select",
-    nodesConnectable: tool === "dataFlow",
+    // Every tool but Move shows a symbol's connection dots; Data flow also makes the
+    // whole symbol a place to start a line.
+    nodesConnectable: tool !== "move",
     connectionMode: ConnectionMode.Loose,
     isValidConnection,
     onConnect,
