@@ -1,0 +1,179 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { createMemoryRouter, type DataRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { afterEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { routes } from "../routes.tsx";
+import { dispatch, store } from "../store/store.ts";
+
+// BRIEFS 1.1 and the frame's landmarks: a header (top bar), a nav (navigator) and the main
+// area with the page header. Undo and Redo go through dispatch (SPEC.md 3.6, 4.1).
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const closers: Array<() => void> = [];
+afterEach(() => {
+  for (const close of closers.splice(0)) close();
+  // Back to the new project. Each test file has its own store, and the next edit clears Redo.
+  while (store.getSession().undo.length > 0) dispatch({ type: "undo" });
+});
+
+function top(): string {
+  const id = store.getSession().doc.settings.topDiagramId;
+  if (id === null) throw new Error("no top diagram");
+  return id;
+}
+
+function processZero(): string {
+  const p = Object.values(store.getSession().doc.elements).find((e) => e.kind === "process");
+  if (p === undefined) throw new Error("no process 0");
+  return p.id;
+}
+
+function open(path: string): DataRouter {
+  const router = createMemoryRouter(routes(store), { initialEntries: [path] });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(<RouterProvider router={router} />));
+  closers.push(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  return router;
+}
+
+/** Expands process 0 into Level 0, adds process 1 there and expands it too. */
+let made = 0;
+function twoLevels(): { level0: string; level1: string; proc1: string } {
+  made++;
+  const level0 = `lvl0x${made}`;
+  const level1 = `lvl1x${made}`;
+  const proc1 = `proc1x${made}`;
+  const run = (command: Parameters<typeof dispatch>[0]) => {
+    const result = dispatch(command);
+    if (!result.ok) throw new Error(result.message);
+  };
+  run({ type: "expandProcess", args: { processId: processZero(), diagramId: level0, flowIds: {}, occurrenceIds: {} } });
+  run({
+    type: "addProcess",
+    args: { id: proc1, occurrenceId: `o-${proc1}`, diagramId: level0, name: "Schedule Appointment", x: 0, y: 0, width: 160, height: 120 },
+  });
+  run({ type: "expandProcess", args: { processId: proc1, diagramId: level1, flowIds: {}, occurrenceIds: {} } });
+  return { level0, level1, proc1 };
+}
+
+// First, while this file's store has no history at all.
+test("Undo and Redo are disabled while there is nothing to undo or redo", async () => {
+  open(`/diagrams/${top()}`);
+  await expect.element(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Redo" })).toBeDisabled();
+});
+
+test("the frame has a banner, a navigator and a main area", async () => {
+  open(`/diagrams/${top()}`);
+  await expect.element(page.getByRole("banner")).toBeInTheDocument();
+  await expect.element(page.getByRole("navigation", { name: "Diagrams" })).toBeInTheDocument();
+  await expect.element(page.getByRole("main")).toBeInTheDocument();
+});
+
+test("the top bar names the product and the project", async () => {
+  open(`/diagrams/${top()}`);
+  const banner = page.getByRole("banner");
+  await expect.element(banner.getByRole("img", { name: "Diagramble" })).toBeInTheDocument();
+  await expect.element(banner.getByText("Untitled project")).toBeInTheDocument();
+  await expect.element(banner.getByRole("radiogroup", { name: "Colour mode" })).toBeInTheDocument();
+});
+
+test("the navigator nests each diagram under the one it expands, and marks the open one", async () => {
+  const { level1 } = twoLevels();
+  open(`/diagrams/${level1}`);
+  const nav = page.getByRole("navigation", { name: "Diagrams" });
+  await expect.element(nav.getByRole("link", { name: "1 Schedule Appointment" })).toBeInTheDocument();
+
+  // Each list item holds its link, then the list of the diagrams below it.
+  const items = nav.element().querySelectorAll("li");
+  const tree = [...items].map((li) => {
+    let depth = 0;
+    for (let el = li.parentElement; el !== null && el !== nav.element(); el = el.parentElement) {
+      if (el.tagName === "UL") depth++;
+    }
+    return `${depth}:${li.querySelector(":scope > a")?.textContent ?? ""}`;
+  });
+  expect(tree).toEqual(["1:Context diagram", "2:Level 0", "3:1 Schedule Appointment"]);
+
+  const current = nav.element().querySelectorAll("[aria-current='page']");
+  expect([...current].map((a) => a.textContent)).toEqual(["1 Schedule Appointment"]);
+});
+
+test("a navigator row keeps the view that is open", async () => {
+  const { level0 } = twoLevels();
+  open(`/diagrams/${level0}/outline`);
+  const link = page.getByRole("navigation", { name: "Diagrams" }).getByRole("link", { name: "Context diagram" });
+  await expect.element(link).toHaveAttribute("href", `/diagrams/${top()}/outline`);
+});
+
+test("the page header shows the breadcrumb, the title and the view switch", async () => {
+  const { level0, level1 } = twoLevels();
+  open(`/diagrams/${level1}`);
+  const main = page.getByRole("main");
+  await expect.element(main.getByRole("heading", { level: 1, name: "1 Schedule Appointment" })).toBeInTheDocument();
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  await expect.element(crumbs.getByRole("link", { name: "Context diagram" })).toHaveAttribute("href", `/diagrams/${top()}`);
+  await expect.element(crumbs.getByRole("link", { name: "Level 0" })).toHaveAttribute("href", `/diagrams/${level0}`);
+  await expect.element(crumbs.getByText("1 Schedule Appointment")).toHaveAttribute("aria-current", "page");
+
+  const views = main.getByRole("navigation", { name: "View" });
+  await expect.element(views.getByRole("link", { name: "Canvas" })).toHaveAttribute("aria-current", "page");
+  await expect.element(views.getByRole("link", { name: "Outline" })).toHaveAttribute("href", `/diagrams/${level1}/outline`);
+});
+
+test("the view switch moves between canvas and outline", async () => {
+  const router = open(`/diagrams/${top()}`);
+  await userEvent.click(page.getByRole("link", { name: "Outline" }));
+  expect(router.state.location.pathname).toBe(`/diagrams/${top()}/outline`);
+  await expect.element(page.getByRole("link", { name: "Outline" })).toHaveAttribute("aria-current", "page");
+});
+
+test("Undo and Redo send their commands and follow the history", async () => {
+  open(`/diagrams/${top()}`);
+  act(() => {
+    dispatch({
+      type: "addExternalEntity",
+      args: { id: "ent", occurrenceId: "o-ent", diagramId: top(), name: "Client", x: 300, y: 0, width: 120, height: 90 },
+    });
+  });
+  const undo = page.getByRole("button", { name: "Undo" });
+  const redo = page.getByRole("button", { name: "Redo" });
+  await expect.element(undo).toBeEnabled();
+  await expect.element(redo).toBeDisabled();
+
+  await userEvent.click(undo);
+  expect(store.getSession().doc.elements.ent).toBeUndefined();
+  await expect.element(undo).toBeDisabled();
+  await expect.element(redo).toBeEnabled();
+
+  await userEvent.click(redo);
+  expect(store.getSession().doc.elements.ent).toBeDefined();
+});
+
+test("the navigator follows a rename of a process", async () => {
+  const { level1, proc1 } = twoLevels();
+  open(`/diagrams/${level1}`);
+  act(() => {
+    dispatch({ type: "rename", args: { elementId: proc1, name: "Book Visit" } });
+  });
+  const nav = page.getByRole("navigation", { name: "Diagrams" });
+  await expect.element(nav.getByRole("link", { name: "1 Book Visit" })).toBeInTheDocument();
+  await expect.element(page.getByRole("heading", { level: 1, name: "1 Book Visit" })).toBeInTheDocument();
+});
+
+test("an unknown diagram says so and links to the top diagram", async () => {
+  open("/diagrams/nosuchdiagram");
+  const main = page.getByRole("main");
+  await expect.element(main.getByRole("heading", { level: 1, name: "This diagram does not exist" })).toBeInTheDocument();
+  await expect.element(main.getByRole("link", { name: "Open Context diagram" })).toHaveAttribute("href", `/diagrams/${top()}`);
+  await expect.element(main.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("navigation", { name: "Diagrams" })).toBeInTheDocument();
+});
