@@ -611,7 +611,8 @@ describe("the per-account limit on saves and the lease", () => {
         editSessionId: opened.editSessionId,
         action: "heartbeat",
       });
-      for (let i = 0; i < SAVE_BURST; i += 1) expect((await beat()).statusCode).toBe(200);
+      // The open above took one place in the burst.
+      for (let i = 0; i < SAVE_BURST - 1; i += 1) expect((await beat()).statusCode).toBe(200);
 
       const refused = await beat();
       expect(refused.statusCode).toBe(429);
@@ -637,6 +638,40 @@ describe("the per-account limit on saves and the lease", () => {
       time.now += 1000;
       for (let i = 0; i < SAVE_PER_SECOND; i += 1) expect((await beat()).statusCode).toBe(200);
       expect((await beat()).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  test("opening a project spends the same allowance, so an account that has used its burst gets 429 on open", async () => {
+    const limited = await buildServer({
+      db: testDb.db,
+      settings: makeSettings(HTTP_ORIGIN, makeStaticDir()),
+      now: () => clock,
+    });
+    const token = await sessionToken(testDb.db, accounts.ada!, clock);
+    const post = (url: string, payload: unknown) =>
+      limited.inject({
+        method: "POST",
+        url,
+        headers: { origin: HTTP_ORIGIN, "content-type": "application/json", cookie: `${HTTP_COOKIE}=${token}` },
+        payload: JSON.stringify(payload),
+      });
+    try {
+      const opened = (await post("/api/projects/open", { courseId: null })).json<Opened>();
+      // The open above took one place in the burst.
+      for (let i = 0; i < SAVE_BURST - 1; i += 1) {
+        const beat = await post(`/api/projects/${opened.projectId}/editing`, {
+          editSessionId: opened.editSessionId,
+          action: "heartbeat",
+        });
+        expect(beat.statusCode).toBe(200);
+      }
+
+      const refused = await post("/api/projects/open", { courseId: null });
+      expect(refused.statusCode).toBe(429);
+      expect(refused.headers["retry-after"]).toBe("1");
+      expect(refused.json()).toMatchObject({ code: "tooMany" });
     } finally {
       await limited.close();
     }
