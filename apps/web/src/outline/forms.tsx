@@ -8,10 +8,10 @@ import { createContext, useContext, useId, useState, type FormEvent, type Keyboa
 import {
   Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text,
 } from "react-aria-components";
-import { KIND_NAMES, type SymbolKind } from "../store/kinds.ts";
+import { itemLabel, KIND_NAMES, type SymbolKind } from "../store/kinds.ts";
 import { placeNew } from "./place.ts";
 import {
-  buildOutline, dataOptions, endOptions, itemLabel, NOT_ATTACHED, type FlowRow,
+  buildOutline, dataOptions, endOptions, NOT_ATTACHED, type FlowRow,
 } from "./rows.ts";
 
 export type Dispatch = (command: Command) => SessionResult;

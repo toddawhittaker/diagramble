@@ -284,7 +284,7 @@
   outline-offset: -2px;
 }
 
-.canvas-menu-item[data-disabled] {
+.canvas-menu-item.is-refused {
   color: var(--muted, GrayText);
 }
 

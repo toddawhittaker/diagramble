@@ -40,8 +40,13 @@ export type CanvasHandle = {
   settle: () => void;
   /** Starts a data flow from this symbol, as a press on one of its dots does. */
   pressDot: (occurrenceId: string) => void;
-  /** Expands a process into a child diagram and opens it, as its Expand button does. */
-  expand: (processId: string) => void;
+  /** Drops a data flow waiting for its second symbol, as choosing another tool does. */
+  dropLink: () => void;
+  /**
+   * Expands a process into a child diagram and opens it, as its Expand button does; false
+   * when the model refuses, and the status line says why.
+   */
+  expand: (processId: string) => boolean;
 };
 
 /** Where a menu was asked for: on a symbol, or on the empty canvas when occurrenceId is null. */
@@ -58,9 +63,8 @@ export type MenuRequest = {
 /** How long a touch is held before it opens a menu, and how far it may drift meanwhile. */
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_SLOP = 10;
-// A menu opened by a key or a long press may be followed by the browser's own contextmenu
-// event; one within this many milliseconds is the same request.
-const SAME_REQUEST_MS = 400;
+// The click a browser sends after a long press is lifted comes this soon, or not at all.
+const CLICK_AFTER_LIFT_MS = 250;
 
 type Props = {
   doc: ProjectDocument;
@@ -68,7 +72,10 @@ type Props = {
   dispatch: (command: Command) => SessionResult;
   onOpenDiagram: (diagramId: string) => void;
   makeId?: () => string;
-  /** Tools drawn over the canvas, inside React Flow, so they can use its hooks and panels. */
+  /**
+   * Tools drawn over the canvas, before the diagram in the page and so in the Tab order.
+   * Their hooks need a ReactFlowProvider around the canvas.
+   */
   children?: ReactNode;
   flowProps?: CanvasFlowProps;
   /** The status line's sentence, when the tools share it; otherwise the canvas keeps its own. */
@@ -122,9 +129,10 @@ export function DiagramCanvas({
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
   // While a line is dragged from a dot, every symbol takes the drop.
   const [drawingLine, setDrawingLine] = useState(false);
-  const latest = useRef({ doc, dispatch, onOpenDiagram, makeId, setMessage });
+  const connect = flowProps?.onConnect;
+  const latest = useRef({ doc, dispatch, onOpenDiagram, makeId, setMessage, connect });
   useLayoutEffect(() => {
-    latest.current = { doc, dispatch, onOpenDiagram, makeId, setMessage };
+    latest.current = { doc, dispatch, onOpenDiagram, makeId, setMessage, connect };
   });
 
   const commit = useCallback((ids: string[]) => {
@@ -194,8 +202,6 @@ export function DiagramCanvas({
     [commit],
   );
 
-  const connect = flowProps?.onConnect;
-  const connectable = flowProps?.nodesConnectable === true;
   const linkTo = (target: string) => {
     if (linkingFrom === null) return;
     setLinkingFrom(null);
@@ -205,9 +211,6 @@ export function DiagramCanvas({
     setLinkingFrom(null);
     latest.current.setMessage(LINK_CANCELLED);
   }, []);
-
-  // A tool that draws no flows, such as Move, drops a waiting one.
-  if (!connectable && linkingFrom !== null) setLinkingFrom(null);
 
   useEffect(() => {
     if (linkingFrom === null) return;
@@ -248,35 +251,67 @@ export function DiagramCanvas({
     linkTo(id);
   };
 
+  const expand = useCallback((processId: string): boolean => {
+    const { doc, dispatch, onOpenDiagram, makeId, setMessage } = latest.current;
+    const command = expandCommand(doc, processId, makeId);
+    const result = dispatch(command);
+    if (result.ok) onOpenDiagram(command.args.diagramId);
+    else setMessage(result.message);
+    return result.ok;
+  }, []);
+
   const actions = useMemo<CanvasActions>(
     () => ({
       openDiagram: (id) => latest.current.onOpenDiagram(id),
-      expand(processId) {
-        const { doc, dispatch, onOpenDiagram, makeId, setMessage } = latest.current;
-        const command = expandCommand(doc, processId, makeId);
-        const result = dispatch(command);
-        if (result.ok) onOpenDiagram(command.args.diagramId);
-        else setMessage(result.message);
-      },
+      expand,
       pressDot(occurrenceId) {
         const step = pressDot(linkingFrom, occurrenceId);
         setLinkingFrom(step.from);
         if (step.message !== undefined) latest.current.setMessage(step.message);
-        if (step.connect !== undefined) connect?.({ ...step.connect, sourceHandle: null, targetHandle: null });
+        if (step.connect !== undefined) latest.current.connect?.({ ...step.connect, sourceHandle: null, targetHandle: null });
       },
       linkingFrom,
     }),
-    [linkingFrom, connect],
+    [linkingFrom, expand],
   );
 
-  useImperativeHandle(ref, () => ({ settle: settler.flush, pressDot: actions.pressDot, expand: actions.expand }), [settler, actions]);
+  useImperativeHandle(ref, () => ({
+    settle: settler.flush,
+    pressDot: actions.pressDot,
+    dropLink: () => setLinkingFrom(null),
+    expand,
+  }), [settler, actions, expand]);
 
-  // When a key or a long press last opened a menu, for the contextmenu event that may follow.
-  const openedAt = useRef(-Infinity);
+  // A menu opened by a key or a long press may be followed by the browser's own contextmenu
+  // event, which is the same request: the next one is swallowed, unless a press comes first.
+  const stopSwallowing = useRef<(() => void) | null>(null);
+  const swallowNextContextMenu = () => {
+    stopSwallowing.current?.();
+    const swallow = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+    };
+    const stop = () => {
+      document.removeEventListener("contextmenu", swallow, true);
+      document.removeEventListener("pointerdown", stop, true);
+      stopSwallowing.current = null;
+    };
+    document.addEventListener("contextmenu", swallow, true);
+    document.addEventListener("pointerdown", stop, true);
+    stopSwallowing.current = stop;
+  };
+  useEffect(() => () => stopSwallowing.current?.(), []);
+
+  // Only what is drawn in the canvas opens its menus: the dialogs it opens sit elsewhere in
+  // the page, though their events reach it through React.
+  const inCanvas = (target: EventTarget): target is Element =>
+    target instanceof Element && section.current?.contains(target) === true;
+
   // Opening a menu drops a waiting data flow, or the next click on a symbol would end it.
   const openMenu = (target: EventTarget, at: Point | null): boolean => {
     const canvas = section.current;
-    if (onMenu === undefined || canvas === null || !(target instanceof Element)) return false;
+    if (onMenu === undefined || canvas === null || !inCanvas(target)) return false;
     const symbol = target.closest<HTMLElement>(".react-flow__node-symbol");
     let request: MenuRequest;
     if (symbol !== null && symbol.dataset.id !== undefined) {
@@ -294,23 +329,18 @@ export function DiagramCanvas({
   };
   const openWithoutPointer = (target: EventTarget, at: Point | null): boolean => {
     const opened = openMenu(target, at);
-    if (opened) openedAt.current = performance.now();
+    if (opened) swallowNextContextMenu();
     return opened;
   };
-  const recentlyOpened = () => performance.now() - openedAt.current < SAME_REQUEST_MS;
 
   const onContextMenu = (event: MouseEvent) => {
     if (onMenu === undefined) return;
-    if (recentlyOpened()) {
-      openedAt.current = -Infinity;
-      return event.preventDefault();
-    }
     // A browser that opens its own menu on a long press says so before the press's timer.
     const held = press.current !== null;
     endPress();
     if (openMenu(event.target, { x: event.clientX, y: event.clientY })) {
       event.preventDefault();
-      if (held) swallowClick.current = true;
+      if (held) swallowNextClick();
     }
   };
 
@@ -322,7 +352,22 @@ export function DiagramCanvas({
     press.current = null;
   };
   useEffect(() => endPress, []);
+  // The finger may lift over the menu rather than the canvas, so the lift is heard on the
+  // page; soon after it, nothing is swallowed, so no later click from the keyboard is lost.
+  const swallowNextClick = () => {
+    swallowClick.current = true;
+    const lifted = () => {
+      document.removeEventListener("pointerup", lifted, true);
+      document.removeEventListener("pointercancel", lifted, true);
+      window.setTimeout(() => {
+        swallowClick.current = false;
+      }, CLICK_AFTER_LIFT_MS);
+    };
+    document.addEventListener("pointerup", lifted, true);
+    document.addEventListener("pointercancel", lifted, true);
+  };
   const onPointerDown = (event: PointerEvent) => {
+    if (!inCanvas(event.target)) return;
     endPress();
     swallowClick.current = false;
     if (event.pointerType !== "touch" || onMenu === undefined) return;
@@ -330,7 +375,7 @@ export function DiagramCanvas({
     const target = event.target;
     const timer = window.setTimeout(() => {
       press.current = null;
-      if (openWithoutPointer(target, start)) swallowClick.current = true;
+      if (openWithoutPointer(target, start)) swallowNextClick();
     }, LONG_PRESS_MS);
     press.current = { start, timer, target };
   };
@@ -404,6 +449,7 @@ export function DiagramCanvas({
         onPointerCancel={endPress}
         onClickCapture={onClickCapture}
       >
+        {children}
         <ReactFlow<SymbolNode | EndNode, FlowEdge>
           nodes={nodes}
           edges={edges}
@@ -421,13 +467,16 @@ export function DiagramCanvas({
           {...flowProps}
           className={[flowProps?.className, drawingLine ? "is-connecting" : undefined].filter(Boolean).join(" ")}
           connectOnClick={false}
-          onConnectStart={() => setDrawingLine(true)}
+          onConnectStart={() => {
+            // A line dragged from a dot replaces a flow waiting after a press on one.
+            setLinkingFrom(null);
+            setDrawingLine(true);
+          }}
           onConnectEnd={() => setDrawingLine(false)}
           onNodeClick={onNodeClick}
           onPaneClick={onPaneClick}
         >
           <ZoomControl />
-          {children}
         </ReactFlow>
         <StatusLine className="canvas-status" message={message} />
       </section>

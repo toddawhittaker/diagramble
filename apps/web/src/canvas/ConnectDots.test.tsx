@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
-import { shop, type Shop } from "./test-fixture.ts";
+import { LINK_CANCELLED, LINK_PROMPT } from "./connect.ts";
+import { centre, drag, shop, type Shop } from "./test-fixture.ts";
 
 function Harness({ store, diagramId }: { store: Store; diagramId: string }) {
   const doc = useSyncExternalStore(store.subscribe, () => store.getSession().doc);
@@ -58,31 +59,8 @@ async function choose(tool: string) {
   await page.getByRole("radio", { name: tool, exact: true }).click();
 }
 
-function centre(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-}
-
 function dotOf(symbol: Locator, side: "top" | "right" | "bottom" | "left"): HTMLElement {
   return symbol.element().querySelector(`.connect-dot[data-handlepos="${side}"]`) as HTMLElement;
-}
-
-/**
- * A mouse drag between two points on screen, each event sent to what is under the pointer,
- * with a frame between moves so the canvas can draw what the drag changed.
- */
-async function drag(start: { x: number; y: number }, end: { x: number; y: number }) {
-  const mouse = (type: string, at: { x: number; y: number }) =>
-    (document.elementFromPoint(at.x, at.y) ?? document.body).dispatchEvent(new MouseEvent(type, {
-      bubbles: true, cancelable: true, view: window, button: 0, buttons: type === "mouseup" ? 0 : 1,
-      clientX: at.x, clientY: at.y,
-    }));
-  mouse("mousedown", start);
-  for (let step = 1; step <= 8; step += 1) {
-    mouse("mousemove", { x: start.x + ((end.x - start.x) * step) / 8, y: start.y + ((end.y - start.y) * step) / 8 });
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
-  mouse("mouseup", end);
 }
 
 async function addFlowCarrying(name: string) {
@@ -94,18 +72,23 @@ async function addFlowCarrying(name: string) {
 
 // SPEC.md 3.5: a symbol shows its dots when hovered, selected or focused, with any tool but Move.
 describe("showing the dots", () => {
-  test("a symbol has no dots on show until it is hovered, then four, each named for it", async () => {
+  test("a symbol has no dots on show until it is hovered, then four, one of them for the keyboard", async () => {
     await show();
     await expect.element(groomDots().first()).not.toBeInTheDocument();
     await groom().hover();
-    await expect.poll(() => groomDots().all().length).toBe(4);
+    await expect.poll(() => groom().element().querySelectorAll(".connect-dot").length).toBe(4);
+    // The three that are not Tab stops are for the pointer only, hidden from assistive technology.
+    expect(groomDots().all()).toHaveLength(1);
+    const hidden = [...groom().element().querySelectorAll(".connect-dot")].filter((d) => d.getAttribute("aria-hidden") === "true");
+    expect(hidden).toHaveLength(3);
+    for (const dot of hidden) expect(dot.getAttribute("tabindex")).toBe("-1");
   });
 
   test("a selected symbol shows its dots", async () => {
     await show();
     await groom().click();
     await page.getByRole("radio", { name: "Select" }).hover();
-    await expect.poll(() => groomDots().all().length).toBe(4);
+    await expect.poll(() => groom().element().querySelectorAll(".connect-dot").length).toBe(4);
   });
 
   test("the Move tool shows no dots", async () => {
@@ -147,7 +130,7 @@ describe("drawing a flow from a dot", () => {
     const before = undoDepth();
     await groom().hover();
     await groomDots().first().click();
-    await expect.element(status()).toHaveTextContent("Click the symbol this flow goes to. Escape cancels.");
+    await expect.element(status()).toHaveTextContent(LINK_PROMPT);
     await expect.element(groomDots().first()).toHaveAttribute("aria-pressed", "true");
     expect(undoDepth()).toBe(before);
     await visits().click();
@@ -171,7 +154,7 @@ describe("drawing a flow from a dot", () => {
     await groom().hover();
     await groomDots().first().click();
     await userEvent.keyboard("{Escape}");
-    await expect.element(status()).toHaveTextContent("Data flow cancelled; nothing connected.");
+    await expect.element(status()).toHaveTextContent(LINK_CANCELLED);
     await visits().click();
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -186,7 +169,7 @@ describe("drawing a flow from a dot", () => {
     const pane = host.querySelector(".react-flow__pane") as HTMLElement;
     const box = pane.getBoundingClientRect();
     await page.getByTestId("rf__wrapper").click({ position: { x: box.width - 120, y: box.height - 90 } });
-    await expect.element(status()).toHaveTextContent("Data flow cancelled; nothing connected.");
+    await expect.element(status()).toHaveTextContent(LINK_CANCELLED);
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -200,6 +183,44 @@ describe("drawing a flow from a dot", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
+  test("choosing a symbol tool drops a waiting click-connect", async () => {
+    await show();
+    await groom().hover();
+    await groomDots().first().click();
+    await choose("Process");
+    await visits().click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("a drag from another symbol's dot drops a waiting click-connect", async () => {
+    await show();
+    await groom().hover();
+    await groomDots().first().click();
+    await visits().hover();
+    const book = page.getByRole("group", { name: "Process 1 Book Visit" });
+    await drag(centre(dotOf(visits(), "right")), centre(book.element()));
+    const dialog = page.getByRole("dialog", { name: "Add a data flow" });
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await page.getByRole("group", { name: "External entity Owner" }).click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("a drag from a dot that ends on its own symbol opens no dialog", async () => {
+    await show();
+    const before = world.store.getSession();
+    await groom().hover();
+    const from = dotOf(groom(), "right");
+    const box = groom().element().getBoundingClientRect();
+    await drag(centre(from), { x: box.left + 30, y: box.top + box.height / 2 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    expect(world.store.getSession()).toBe(before);
+  });
+
   test("a keyboard user reaches the dot from the focused symbol, presses it, and picks the target with Enter", async () => {
     await show();
     (groom().element() as HTMLElement).focus();
@@ -208,7 +229,7 @@ describe("drawing a flow from a dot", () => {
     await userEvent.keyboard("{Tab}");
     await expect.element(groomDots().first()).toHaveFocus();
     await userEvent.keyboard("{Enter}");
-    await expect.element(status()).toHaveTextContent("Click the symbol this flow goes to. Escape cancels.");
+    await expect.element(status()).toHaveTextContent(LINK_PROMPT);
     (visits().element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await addFlowCarrying("Groom Notes");

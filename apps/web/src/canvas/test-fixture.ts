@@ -85,3 +85,29 @@ export function shop(): Shop {
   const child = expandBook.args.diagramId;
   return { store, context: base.context, level0, child, ids };
 }
+
+type At = { x: number; y: number };
+
+/** The centre of an element on screen. */
+export function centre(element: Element): At {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+/**
+ * A mouse drag between two points on screen, each event sent to what is under the pointer,
+ * with a frame between moves so the canvas can draw what the drag changed.
+ */
+export async function drag(start: At, end: At): Promise<void> {
+  const mouse = (type: string, at: At) =>
+    (document.elementFromPoint(at.x, at.y) ?? document.body).dispatchEvent(new MouseEvent(type, {
+      bubbles: true, cancelable: true, view: window, button: 0, buttons: type === "mouseup" ? 0 : 1,
+      clientX: at.x, clientY: at.y,
+    }));
+  mouse("mousedown", start);
+  for (let step = 1; step <= 8; step += 1) {
+    mouse("mousemove", { x: start.x + ((end.x - start.x) * step) / 8, y: start.y + ((end.y - start.y) * step) / 8 });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  mouse("mouseup", end);
+}
