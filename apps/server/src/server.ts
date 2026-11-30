@@ -11,6 +11,7 @@ import type { Database } from "./db/schema.ts";
 import { installGuard } from "./guard.ts";
 import { healthRoutes } from "./health.ts";
 import { type KeySource, ltiRoutes } from "./lti/routes.ts";
+import { projectRoutes } from "./projects/routes.ts";
 import type { Settings } from "./settings.ts";
 import { staticFiles } from "./static.ts";
 
@@ -53,6 +54,7 @@ export async function buildServer({
   installGuard(app, { db, settings, now });
   healthRoutes(app, db);
   accountRoutes(app, { db, settings, now, limiter });
+  projectRoutes(app, { db, now });
   if (settings.lti) ltiRoutes(app, { db, settings, lti: settings.lti, now, keys: ltiKeys });
   await staticFiles(app, settings.staticDir);
   return app;

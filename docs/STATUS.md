@@ -50,6 +50,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   style, a React Flow canvas with a tool strip and a Tidy button, and a keyboard outline
   that builds a diagram without a pointer; two Playwright tests prove it, and every test in
   `apps/web` runs in Chromium (SPEC.md sections 3.5 and 12).
+- **Epic 7: Saving.** `apps/server` stores each student's project in PostgreSQL with its command
+  log and snapshots, saves one numbered command per request in order, and keeps one editing tab
+  per project with a 60-second lease; `apps/web/src/saving/` is the browser's save queue, which
+  holds commands offline, rewrites refused ids and drops its queue when another tab takes over
+  (SPEC.md sections 1, "Saving", 3.6 and 3.9).
 
 ## Open items
 
@@ -74,3 +79,11 @@ that is not a gap in something built goes in a GitHub issue instead.
 - The colour mode a student chose can flash for one frame on load when it differs from the
   system's.
 - The app does not reflow below 768 pixels, by decision (SPEC.md section 1, "Screen sizes").
+- The model sets no length limit on text, so a command's strings are bounded only by the 256 KB
+  body and the 5 MB document (issue #88).
+- Every save rewrites the whole document, so a large project costs a full rewrite for each
+  command.
+- The save limit is kept in each server process's memory, so a deployment of more than one
+  process would need a shared store.
+- A session ends 24 hours after sign-in, so it can end mid-work; the waiting changes are held
+  until the student signs in again, and a tab inside Canvas needs a fresh launch.
