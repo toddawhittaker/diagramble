@@ -3,14 +3,17 @@
 .frame {
   display: grid;
   grid-template-columns: var(--nav-w) minmax(0, 1fr);
-  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
 
 .topbar {
   grid-column: 1 / -1;
+  container: topbar / inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-block-size: var(--topbar-h);
   gap: 16px;
   padding-inline: 20px 12px;
   background: var(--paper);
@@ -31,13 +34,101 @@
 
 .topbar-project {
   flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   padding-inline-start: 16px;
   border-inline-start: 1px solid var(--ink);
   font-size: 16px;
+}
+
+.topbar-project-name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.topbar-project-empty {
+  color: var(--muted);
+}
+
+/* A pencil, 28 pixels square; the name beside it is the thing it renames. */
+.topbar-pencil {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.topbar-pencil[data-hovered] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.topbar-pencil[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.topbar-rename {
+  gap: 8px;
+}
+
+/* A narrow bar has no room for the field beside the product and the colour switch, so
+   the field takes a line of its own under them. */
+@container topbar (width < 720px) {
+  .topbar-rename {
+    order: 1;
+    flex-basis: 100%;
+    padding-block: 8px;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+
+.topbar-rename-input {
+  flex: 0 1 20rem;
+  min-width: 6rem;
+  block-size: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--muted);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.topbar-rename-input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.topbar-rename-button {
+  flex: none;
+  height: 32px;
+}
+
+.topbar-rename-button[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.topbar-rename-refusal {
+  min-width: 0;
+  max-block-size: 2.4em;
+  overflow: hidden;
+  color: var(--error);
+  font-size: 13px;
+  line-height: 1.2;
 }
 
 /* ---- The navigator ---- */

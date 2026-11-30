@@ -6,6 +6,7 @@ import { useDocument } from "../store/hooks.ts";
 import { ColourSwitch } from "./ColourSwitch.tsx";
 import { Navigator } from "./Navigator.tsx";
 import { PageHeader } from "./PageHeader.tsx";
+import { ProjectName } from "./ProjectName.tsx";
 import { diagramTitle, isDiagram } from "./tree.ts";
 import { diagramPathname, type DiagramView } from "./view.ts";
 import { Wordmark } from "./Wordmark.tsx";
@@ -25,7 +26,7 @@ export function Frame() {
         <Link className="topbar-product" to="/">
           <Wordmark />
         </Link>
-        <span className="topbar-project">{doc.settings.name}</span>
+        <ProjectName />
         <ColourSwitch />
       </header>
       <Navigator current={diagramId} view={view} />
