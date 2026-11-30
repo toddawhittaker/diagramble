@@ -238,9 +238,11 @@ except the save-queue folder that Epic 7 owns. Depends on Epic 2. Runs beside Ep
   built in parallel.
 - A React Flow canvas that draws Gane and Sarson symbols on the context diagram and its
   child diagrams, moves between levels, and expands a process.
+- A canvas tool strip that adds symbols by click and connects them by drag, and a Tidy
+  button that lays the diagram out with elkjs on request.
 - An outline view in which every element and flow can be created, named and connected
-  from the keyboard. The epic decides whether elkjs or a simple rule places what the
-  outline creates.
+  from the keyboard. A column rule by kind places what the outline creates (SPEC.md
+  section 3.5).
 
 Exit: Playwright tests that build a context diagram with the keyboard alone (the fourth
 exit criterion) and rename an element shown on two diagrams. The accessibility reviewer
