@@ -4,7 +4,7 @@
 // or the symbol loses focus, so each move is one undo step.
 import {
   MarkerType, ReactFlow,
-  type OnNodeDrag, type OnNodesChange,
+  type OnNodeDrag, type OnNodesChange, type ReactFlowProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
@@ -19,6 +19,12 @@ import { createSettler } from "./settle.ts";
 import { ZoomControl } from "./ZoomControl.tsx";
 import "./canvas.css";
 
+/** What the tool strip changes on React Flow: how clicks and drags on the canvas behave. */
+export type CanvasFlowProps = Pick<
+  ReactFlowProps<SymbolNode | EndNode, FlowEdge>,
+  "className" | "nodesDraggable" | "nodesConnectable" | "connectionMode" | "isValidConnection" | "onConnect" | "onPaneClick" | "onNodeClick"
+>;
+
 type Props = {
   doc: ProjectDocument;
   diagramId: string;
@@ -27,6 +33,10 @@ type Props = {
   makeId?: () => string;
   /** Tools drawn over the canvas, inside React Flow, so they can use its hooks and panels. */
   children?: ReactNode;
+  flowProps?: CanvasFlowProps;
+  /** The status line's sentence, when the tools share it; otherwise the canvas keeps its own. */
+  message?: string;
+  onMessage?: (message: string) => void;
 };
 
 // When an id is already taken, the browser makes new ones and sends the command again
@@ -40,16 +50,20 @@ const ARIA_LABELS = {
   "node.a11yDescription.ariaLiveMessage": ({ direction }: { direction: string }) => `Moved ${direction}.`,
 };
 
-export function DiagramCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId, children }: Props) {
+export function DiagramCanvas({
+  doc, diagramId, dispatch, onOpenDiagram, makeId = newId, children, flowProps, ...status
+}: Props) {
   // Where each symbol being moved is drawn until its move is committed, by occurrence id.
   const moved = useRef(new Map<string, Point>());
   const dragging = useRef(new Set<string>());
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [message, setMessage] = useState("");
-  const latest = useRef({ doc, dispatch, onOpenDiagram, makeId });
+  const [ownMessage, setOwnMessage] = useState("");
+  const message = status.message ?? ownMessage;
+  const setMessage = status.onMessage ?? setOwnMessage;
+  const latest = useRef({ doc, dispatch, onOpenDiagram, makeId, setMessage });
   useLayoutEffect(() => {
-    latest.current = { doc, dispatch, onOpenDiagram, makeId };
+    latest.current = { doc, dispatch, onOpenDiagram, makeId, setMessage };
   });
 
   const commit = useCallback((ids: string[]) => {
@@ -64,7 +78,7 @@ export function DiagramCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId 
         type: "moveOccurrence",
         args: { occurrenceId: id, x: to.x, y: to.y, width: occurrence.width, height: occurrence.height },
       });
-      if (!result.ok) setMessage(result.message);
+      if (!result.ok) latest.current.setMessage(result.message);
     }
     redraw();
   }, []);
@@ -127,7 +141,7 @@ export function DiagramCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId 
             return;
           }
           if (result.code !== "idInUse") {
-            setMessage(result.message);
+            latest.current.setMessage(result.message);
             return;
           }
         }
@@ -192,6 +206,7 @@ export function DiagramCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId 
           minZoom={0.25}
           maxZoom={2}
           fitView
+          {...flowProps}
         >
           <ZoomControl />
           {children}

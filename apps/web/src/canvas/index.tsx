@@ -2,14 +2,14 @@
 // shows this only for a diagram the project has.
 import { useNavigate, useParams } from "react-router";
 import { dispatch, useDocument } from "../store/hooks.ts";
-import { DiagramCanvas } from "./DiagramCanvas.tsx";
+import { CanvasTools } from "./CanvasTools.tsx";
 
 export function CanvasScreen() {
   const { diagramId = "" } = useParams();
   const doc = useDocument();
   const navigate = useNavigate();
   return (
-    <DiagramCanvas
+    <CanvasTools
       // A new diagram starts afresh: fitted to the view, with nothing selected or moving.
       key={diagramId}
       doc={doc}

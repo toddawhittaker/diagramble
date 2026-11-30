@@ -1,0 +1,170 @@
+/* The tool strip, the Tidy button and the tools' dialogs (docs/mockups/BRIEFS.md section 3),
+   in the theme's tokens (docs/mockups/STYLES.md). The dialogs open outside the canvas, so
+   they use the page's tokens rather than the canvas's. */
+
+.tool-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
+}
+
+.tool-strip [role="radiogroup"],
+.tool-strip [role="toolbar"] {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--canvas-muted);
+  background: var(--canvas-paper);
+}
+
+.tool-strip button {
+  min-block-size: 28px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--canvas-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tool-strip button[data-selected] {
+  border-color: var(--canvas-select);
+  color: var(--canvas-select);
+}
+
+.tool-strip button[data-focus-visible] {
+  outline: 2px solid var(--canvas-select);
+}
+
+.tool-strip .tidy-button {
+  border-color: var(--canvas-muted);
+  background: var(--canvas-paper);
+}
+
+.tool-strip .tidy-button[data-pending] {
+  color: var(--canvas-muted);
+}
+
+/* The status line sits under the strip, so a sentence never hides a tool. */
+.canvas .canvas-status {
+  inset-block-start: 56px;
+}
+
+.react-flow.is-placing .react-flow__pane {
+  cursor: crosshair;
+}
+
+/* While connecting, a symbol's source handle covers it: a drag starts on it and ends on
+   another. The target handle stays out of the way, so a line always runs from where the
+   drag began. */
+.react-flow.is-connecting .symbol > .canvas-handle.source {
+  visibility: visible;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  transform: none;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.react-flow.is-connecting .symbol > .canvas-handle.target {
+  pointer-events: none;
+}
+
+.react-flow .react-flow__connection-path {
+  stroke: var(--canvas-select);
+  stroke-width: 2px;
+}
+
+.tool-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ink, CanvasText) 30%, transparent);
+}
+
+.tool-dialog {
+  min-inline-size: min(22rem, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--ink, CanvasText);
+  background: var(--paper, Canvas);
+  color: var(--ink, CanvasText);
+  font-family: var(--font-body, system-ui);
+  outline: none;
+}
+
+.tool-dialog h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-title, serif);
+  font-size: 1.125rem;
+}
+
+.tool-dialog-field {
+  display: grid;
+  gap: 4px;
+}
+
+.tool-dialog-field [slot="description"] {
+  color: var(--muted, GrayText);
+  font-size: 0.875rem;
+}
+
+.tool-dialog input {
+  min-block-size: 28px;
+  padding-inline: 6px;
+  border: 1px solid var(--muted, GrayText);
+  background: var(--paper, Canvas);
+  color: inherit;
+  font: inherit;
+}
+
+.tool-dialog-combo {
+  display: flex;
+}
+
+.tool-dialog-combo input {
+  flex: 1;
+}
+
+.tool-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+
+.tool-dialog button {
+  min-block-size: 28px;
+  padding-inline: 10px;
+  border: 1px solid var(--ink, CanvasText);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tool-dialog button[type="submit"] {
+  background: var(--ink, CanvasText);
+  color: var(--on-ink, Canvas);
+}
+
+.tool-dialog-popover {
+  border: 1px solid var(--muted, GrayText);
+  background: var(--paper, Canvas);
+  color: var(--ink, CanvasText);
+  font-family: var(--font-body, system-ui);
+}
+
+.tool-dialog-popover [role="option"] {
+  padding: 4px 8px;
+  cursor: default;
+}
+
+.tool-dialog-popover [role="option"][data-focused] {
+  background: var(--select-tint, Highlight);
+}
