@@ -224,7 +224,8 @@ test("Tab into the colour switch lands on the checked mode", async () => {
   open(`/diagrams/${top()}`);
   const dark = page.getByRole("radio", { name: "Dark" });
   await expect.element(dark).toBeChecked();
-  (page.getByRole("link", { name: "Diagramble" }).element() as HTMLElement).focus();
+  // The pencil comes just before the colour switch in the top bar.
+  (page.getByRole("button", { name: "Rename project" }).element() as HTMLElement).focus();
   await userEvent.keyboard("{Tab}");
   await expect.element(dark).toHaveFocus();
   await userEvent.keyboard("{ArrowLeft}");
