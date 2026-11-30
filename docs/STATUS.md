@@ -55,6 +55,11 @@ that is not a gap in something built goes in a GitHub issue instead.
   per project with a 60-second lease; `apps/web/src/saving/` is the browser's save queue, which
   holds commands offline, rewrites refused ids and drops its queue when another tab takes over
   (SPEC.md sections 1, "Saving", 3.6 and 3.9).
+- **Canvas shortcuts.** The canvas tool strip shows a drawing beside each tool, a symbol shows
+  connection dots to start a data flow by drag or by two clicks, and a right-click, a held press,
+  the Menu key or Shift+F10 opens a canvas menu or a symbol menu, with refused items kept and
+  explained; the top bar shows the project's name with a pencil, backed by the `renameProject`
+  command, and the window title carries it (SPEC.md sections 3.5, 3.7 and 4.1).
 
 ## Open items
 
