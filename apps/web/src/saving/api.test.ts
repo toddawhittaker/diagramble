@@ -65,6 +65,7 @@ describe("save", () => {
     [401, { message: "m" }, { kind: "signedOut" }],
     [500, undefined, { kind: "retry" }],
     [503, { message: "m" }, { kind: "retry" }],
+    [429, { code: "tooMany", message: "m" }, { kind: "retry" }],
     [403, { message: "m" }, { kind: "unexpected", status: 403 }],
     [409, { code: "somethingNew" }, { kind: "unexpected", status: 409 }],
   ])("a %i reply with %j is %j", async (status, answer, expected) => {

@@ -200,3 +200,36 @@ test("dispose stops the heartbeat and the listeners", async () => {
   expect(released).toEqual([]);
   expect(time.pending()).toBe(0);
 });
+
+test("an editing heartbeat whose version differs from the saved one turns the tab out of sync", async () => {
+  const { queue, beats, time } = setup();
+  await time.advance(HEARTBEAT_MS);
+  await beats[0]?.answer({ kind: "ok", editing: true, version: 44 });
+  expect(queue.status().state).toBe("outOfSync");
+});
+
+test.each([
+  ["outOfSync", { kind: "outOfOrder", expected: 40 }],
+  ["notFound", { kind: "notFound" }],
+  ["tooLarge", { kind: "tooLarge" }],
+  ["signedOut", { kind: "signedOut" }],
+] as const)("no heartbeat is sent while the queue is %s", async (state, answer) => {
+  const { queue, beats, saves, time } = setup();
+  queue.enqueue({ type: "rename", args: {} });
+  saves[0]?.answer(answer);
+  await settle();
+  expect(queue.status().state).toBe(state);
+  await time.advance(HEARTBEAT_MS * 3);
+  expect(beats).toHaveLength(0);
+});
+
+test("heartbeats start again once a signed-out queue sends again", async () => {
+  const { queue, beats, saves, time } = setup();
+  queue.enqueue({ type: "rename", args: {} });
+  saves[0]?.answer({ kind: "signedOut" });
+  await settle();
+  await time.advance(HEARTBEAT_MS * 2);
+  queue.retry();
+  await time.advance(HEARTBEAT_MS);
+  expect(beats.map((b) => b.editSessionId)).toEqual(["s1"]);
+});

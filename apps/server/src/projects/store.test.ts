@@ -1,13 +1,16 @@
 import { type Command, type LogEntry, type ProjectDocument, replay } from "@diagramble/model";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type TestDb, createTestDb } from "../db/testing.ts";
-import { holdsLease, leaseExpiry, takeOver } from "./editing.ts";
+import { leaseExpiry, release, takeOver } from "./editing.ts";
 import {
   MAX_DOCUMENT_BYTES,
   SNAPSHOT_EVERY,
+  UNDO_WINDOW,
   loadProject,
   openProject,
+  ownsProject,
   saveCommand,
+  takeOverProject,
 } from "./store.ts";
 
 let testDb: TestDb;
@@ -150,7 +153,7 @@ describe("opening a project", () => {
     const p = await opened();
     const again = await openProject(db, p.accountId, null, at(61));
     expect(again?.editing).toBe(true);
-    expect(await holdsLease(db, p.projectId, p.editSessionId, at(61))).toBe(false);
+    expect((await row(p.projectId)).editor_session_id).toBe(again?.editSessionId);
   });
 
   test("two opens at once make one project", async () => {
@@ -306,6 +309,68 @@ describe("saving a command", () => {
     expect(newId).not.toBe(p.editSessionId);
   });
 
+  test("a session that never held the lease cannot save, even while the lease is free or lapsed", async () => {
+    const free = await opened();
+    await release(db, free.projectId, free.editSessionId);
+    const lapsed = await opened();
+    for (const p of [free, lapsed]) {
+      const before = await row(p.projectId);
+      expect(await save({ ...p, editSessionId: "made-up" }, 2, addEntity(p.document), at(600)))
+        .toEqual({ ok: false, code: "notEditing" });
+      expect(await row(p.projectId)).toEqual(before);
+    }
+  });
+
+  test("a session that released the lease cannot save until it opens or takes over again", async () => {
+    const p = await opened();
+    await release(db, p.projectId, p.editSessionId);
+    expect(await save(p, 2, addEntity(p.document), at(1))).toEqual({ ok: false, code: "notEditing" });
+  });
+
+  test("a resend of a stored command is answered as saved even after another tab took over", async () => {
+    const p = await opened();
+    const command = addEntity(p.document);
+    expect(await save(p, 2, command, at(1))).toEqual({ ok: true, seq: 2, savedAt: at(1) });
+    await takeOver(db, p.projectId, at(2));
+    expect(await save(p, 2, command, at(3))).toEqual({ ok: true, seq: 2, savedAt: at(1) });
+    expect(await save(p, 3, addEntity(p.document), at(3))).toEqual({ ok: false, code: "notEditing" });
+  });
+
+  test("a resent undo or redo is recognised whatever args it carried, as the log keeps none", async () => {
+    const p = await opened();
+    await save(p, 2, addEntity(p.document));
+    expect(await save(p, 3, { type: "undo", args: {} }, at(1))).toEqual({ ok: true, seq: 3, savedAt: at(1) });
+    expect(await save(p, 3, { type: "undo", args: {} }, at(2))).toEqual({ ok: true, seq: 3, savedAt: at(1) });
+    expect(await save(p, 4, { type: "redo", args: { ignored: true } }, at(3))).toEqual({ ok: true, seq: 4, savedAt: at(3) });
+    expect(await save(p, 4, { type: "redo", args: { ignored: true } }, at(4))).toEqual({ ok: true, seq: 4, savedAt: at(3) });
+    expect(await logRows(p.projectId)).toHaveLength(4);
+  });
+
+  test.each([
+    ["a NUL character", "before\u0000after"],
+    ["a lone high surrogate", "before\ud800after"],
+    ["a lone low surrogate", "\udc00"],
+  ])("a command holding %s is refused as invalid before it is written", async (_name, text) => {
+    const p = await opened();
+    const before = await row(p.projectId);
+    const command = { type: "describe", args: { elementId: contextDiagram(p.document), description: text } };
+    expect(await save(p, 2, command)).toEqual({
+      ok: false,
+      code: "invalid",
+      message: "That change holds a character that cannot be saved, so it was not saved.",
+    });
+    expect(await row(p.projectId)).toEqual(before);
+    expect(await logRows(p.projectId)).toHaveLength(1);
+  });
+
+  test("a NUL in a key is refused too, and a paired surrogate is saved", async () => {
+    const p = await opened();
+    const keyed = { type: "describe", args: { elementId: contextDiagram(p.document), description: "x", ["a\u0000"]: 1 } };
+    expect(await save(p, 2, keyed)).toMatchObject({ ok: false, code: "invalid" });
+    const emoji = { type: "describe", args: { elementId: contextDiagram(p.document), description: "\ud83d\ude00" } };
+    expect(await save(p, 2, emoji)).toMatchObject({ ok: true });
+  });
+
   test("a session whose lease lapsed with nobody else editing saves and renews it", async () => {
     const p = await opened();
     expect(await save(p, 2, addEntity(p.document), at(600))).toMatchObject({ ok: true });
@@ -376,14 +441,44 @@ describe("undo and redo", () => {
     expect(await save(taker, 5, { type: "undo" }, at(4))).toMatchObject({ ok: false, code: "refused" });
   });
 
-  test("a session that saves again after another session's edits cannot undo its older edits", async () => {
+  test("a session whose lapsed lease another tab claimed on open can no longer save, undo included", async () => {
     const p = await opened();
     await save(p, 2, addEntity(p.document, "Mine"), at(0));
     // The lease lapses; a second tab opens, claims it, edits and lapses in turn.
     const second = await openProject(db, p.accountId, null, at(61));
     if (second === undefined) throw new Error("open failed");
     await save({ ...p, editSessionId: second.editSessionId }, 3, addEntity(p.document, "Theirs"), at(62));
-    expect(await save(p, 4, { type: "undo" }, at(200))).toMatchObject({ ok: false, code: "refused" });
+    expect(await save(p, 4, { type: "undo" }, at(200))).toEqual({ ok: false, code: "notEditing" });
+  });
+
+  test(`the rebuild reads only the session's last ${UNDO_WINDOW} rows, so an older edit cannot be undone`, async () => {
+    expect(UNDO_WINDOW).toBe(1000);
+    // Rows that change nothing in the walk: a redo with nothing to redo.
+    async function fillers(p: Opened, from: number, count: number): Promise<number> {
+      const rows = Array.from({ length: count }, (_, i) => ({
+        project_id: p.projectId,
+        seq: String(from + i),
+        edit_session_id: p.editSessionId,
+        command: JSON.stringify({ type: "redo" }),
+        origin: "student",
+        patch: "[]",
+        inverse: "[]",
+      }));
+      await db.insertInto("project_commands").values(rows).execute();
+      const version = from + count - 1;
+      await db.updateTable("projects").set({ version: String(version) }).where("id", "=", p.projectId).execute();
+      return version;
+    }
+
+    const within = await opened();
+    await save(within, 2, addEntity(within.document));
+    const v1 = await fillers(within, 3, UNDO_WINDOW - 1);
+    expect(await save(within, v1 + 1, { type: "undo" })).toMatchObject({ ok: true });
+
+    const past = await opened();
+    await save(past, 2, addEntity(past.document));
+    const v2 = await fillers(past, 3, UNDO_WINDOW);
+    expect(await save(past, v2 + 1, { type: "undo" })).toMatchObject({ ok: false, code: "refused" });
   });
 });
 
@@ -412,4 +507,35 @@ describe("snapshots", () => {
       expect(replay(snapshot.document as ProjectDocument, entries(seq))).toEqual({ ok: true, doc: stored });
     }
   }, 60_000);
+});
+
+describe("ownership and takeover", () => {
+  test("ownsProject is true only for the account's own project, and false for a malformed id", async () => {
+    const p = await opened();
+    const stranger = await account();
+    expect(await ownsProject(db, p.accountId, p.projectId)).toBe(true);
+    expect(await ownsProject(db, stranger, p.projectId)).toBe(false);
+    expect(await ownsProject(db, p.accountId, missing)).toBe(false);
+    expect(await ownsProject(db, p.accountId, "nope")).toBe(false);
+  });
+
+  test("takeOverProject hands over a new editing session with the saved project", async () => {
+    const p = await opened();
+    await save(p, 2, addEntity(p.document), at(1));
+    const taken = await takeOverProject(db, p.accountId, p.projectId, at(5));
+    expect(taken).toMatchObject({ projectId: p.projectId, version: 2, savedAt: at(1) });
+    expect(taken?.editSessionId).not.toBe(p.editSessionId);
+    expect(taken?.document).toEqual((await row(p.projectId)).document);
+    expect(await row(p.projectId)).toMatchObject({ editor_session_id: taken?.editSessionId, editor_expires_at: leaseExpiry(at(5)) });
+  });
+
+  test("takeOverProject of another account's project or an unknown one changes nothing", async () => {
+    const p = await opened();
+    const stranger = await account();
+    const before = await row(p.projectId);
+    expect(await takeOverProject(db, stranger, p.projectId, at(5))).toBeUndefined();
+    expect(await takeOverProject(db, p.accountId, missing, at(5))).toBeUndefined();
+    expect(await takeOverProject(db, p.accountId, "nope", at(5))).toBeUndefined();
+    expect(await row(p.projectId)).toEqual(before);
+  });
 });

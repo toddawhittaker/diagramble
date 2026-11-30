@@ -67,6 +67,13 @@ export type SaveQueue = {
   loseEditing(): void;
   /** Starts a new editing session after a takeover, with nothing waiting. */
   startEditing(session: EditingSession): void;
+  /**
+   * Call as a heartbeat is sent, and call what it returns with the reply's version.
+   * When no save was in flight or waiting to be sent again across the heartbeat, the
+   * server's version must be the one this tab last saved; any other means the project
+   * changed elsewhere, and the queue turns `outOfSync` (SPEC.md section 3.9).
+   */
+  watchVersion(): (serverVersion: number) => void;
   /** Sends again after the student signed in again. */
   retry(): void;
   dispose(): void;
@@ -75,6 +82,11 @@ export type SaveQueue = {
 type Queued = { seq: number; command: Command };
 
 const SENDING: ReadonlySet<SaveState> = new Set(["saved", "saving", "offline"]);
+
+/** Whether a queue in this state sends commands, and so whether its tab edits. */
+export function sends(state: SaveState): boolean {
+  return SENDING.has(state);
+}
 
 export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
   const { api, projectId, clock, makeId, page, onIdsRewritten } = options;
@@ -89,6 +101,8 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
   let delay = FIRST_RETRY_MS;
   // A reply to a request sent before the queue was emptied or restarted is stale.
   let generation = 0;
+  // How many requests have been sent, so a heartbeat can tell whether a save crossed it.
+  let sendCount = 0;
   const listeners = new Set<(status: SaveStatus) => void>();
 
   function status(): SaveStatus {
@@ -115,6 +129,7 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
     const head = items[0];
     if (head === undefined) return;
     inFlight = true;
+    sendCount += 1;
     const sentIn = generation;
     void api
       .save(projectId, { editSessionId, seq: head.seq, command: head.command })
@@ -172,13 +187,15 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
   function rewrite(ids: string[]): boolean {
     const map = new Map(ids.map((id) => [id, makeId()]));
     let headReplaced = 0;
+    const used = new Set<string>();
     items = items.map((item, index) => {
       const { value, replaced } = rewriteIds(item.command.args, map);
-      if (index === 0) headReplaced = replaced;
+      if (index === 0) headReplaced = replaced.size;
+      for (const id of replaced) used.add(id);
       return { seq: item.seq, command: { ...item.command, args: value } };
     });
     if (headReplaced === 0) return false;
-    onIdsRewritten(Object.fromEntries(map));
+    onIdsRewritten(Object.fromEntries([...map].filter(([id]) => used.has(id))));
     return true;
   }
 
@@ -239,6 +256,15 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
       dropped = 0;
       delay = FIRST_RETRY_MS;
       setState("saved");
+    },
+    watchVersion() {
+      const settled = () => !inFlight && retryTimer === null;
+      const before = { settled: settled(), sendCount, generation };
+      return (serverVersion) => {
+        const quiet =
+          before.settled && settled() && sendCount === before.sendCount && generation === before.generation;
+        if (quiet && SENDING.has(state) && serverVersion !== version) setState("outOfSync");
+      };
     },
     retry() {
       if (state !== "signedOut") return;

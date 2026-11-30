@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { ExpressionBuilder, Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import type { Database } from "../db/schema.ts";
 
 /**
@@ -21,60 +21,10 @@ export function leaseExpiry(now: Date): Date {
 }
 
 /**
- * A session may edit when the lease is its own, live or lapsed, or when nobody holds
- * a live one. A lapse costs the holder nothing until another session claims the
- * project; only then is it read-only.
- */
-function mayEdit(editSessionId: string, now: Date) {
-  return (eb: ExpressionBuilder<Database, "projects">) =>
-    eb.or([
-      eb("editor_session_id", "=", editSessionId),
-      eb("editor_session_id", "is", null),
-      eb("editor_expires_at", "<=", now),
-    ]);
-}
-
-/**
- * Whether `editSessionId` may save to the project at `now`. It changes nothing: a
- * save calls it inside its transaction after locking the project row, and renews the
- * lease with `leaseExpiry` when it writes. False for an unknown project.
- */
-export async function holdsLease(
-  db: Kysely<Database>,
-  projectId: string,
-  editSessionId: string,
-  now: Date,
-): Promise<boolean> {
-  const row = await db
-    .selectFrom("projects")
-    .select("id")
-    .where("id", "=", projectId)
-    .where(mayEdit(editSessionId, now))
-    .executeTakeFirst();
-  return row !== undefined;
-}
-
-/** Take or renew the lease for `editSessionId` when it may edit; the project's version, or `undefined` when it may not. */
-async function renew(
-  db: Kysely<Database>,
-  projectId: string,
-  editSessionId: string,
-  now: Date,
-): Promise<number | undefined> {
-  const row = await db
-    .updateTable("projects")
-    .set({ editor_session_id: editSessionId, editor_expires_at: leaseExpiry(now) })
-    .where("id", "=", projectId)
-    .where(mayEdit(editSessionId, now))
-    .returning("version")
-    .executeTakeFirst();
-  return row === undefined ? undefined : Number(row.version);
-}
-
-/**
  * Claim the lease for a session opening the project, when nobody holds a live one.
  * True when the session now edits; false when another tab does, or the project is
- * unknown.
+ * unknown. Only an open, with a server-made id, and a takeover make a session the
+ * editor; a save, heartbeat or release never claims a lease.
  */
 export async function claimIfFree(
   db: Kysely<Database>,
@@ -82,13 +32,20 @@ export async function claimIfFree(
   editSessionId: string,
   now: Date,
 ): Promise<boolean> {
-  return (await renew(db, projectId, editSessionId, now)) !== undefined;
+  const row = await db
+    .updateTable("projects")
+    .set({ editor_session_id: editSessionId, editor_expires_at: leaseExpiry(now) })
+    .where("id", "=", projectId)
+    .where((eb) => eb.or([eb("editor_session_id", "is", null), eb("editor_expires_at", "<=", now)]))
+    .returning("id")
+    .executeTakeFirst();
+  return row !== undefined;
 }
 
 /**
- * A tab's heartbeat: renew the lease when this session holds it or nobody does, and
- * report whether it edits, with the project's version. `undefined` for an unknown
- * project.
+ * A tab's heartbeat: renew the lease when this session holds it, live or lapsed, and
+ * report whether it edits, with the project's version. Any other session is told it
+ * does not edit, and nothing changes. `undefined` for an unknown project.
  */
 export async function heartbeat(
   db: Kysely<Database>,
@@ -96,8 +53,14 @@ export async function heartbeat(
   editSessionId: string,
   now: Date,
 ): Promise<{ editing: boolean; version: number } | undefined> {
-  const renewed = await renew(db, projectId, editSessionId, now);
-  if (renewed !== undefined) return { editing: true, version: renewed };
+  const renewed = await db
+    .updateTable("projects")
+    .set({ editor_expires_at: leaseExpiry(now) })
+    .where("id", "=", projectId)
+    .where("editor_session_id", "=", editSessionId)
+    .returning("version")
+    .executeTakeFirst();
+  if (renewed !== undefined) return { editing: true, version: Number(renewed.version) };
   const row = await db
     .selectFrom("projects")
     .select("version")

@@ -223,6 +223,14 @@ describe("idInUse", () => {
     expect(sent[3]?.body.command).toEqual({ type: "rename", args: { id: "x", name: "f1 is mine" } });
   });
 
+  test("reports only the ids it actually replaced", async () => {
+    const { queue, sent, rewrites } = setup();
+    queue.enqueue({ type: "addFlow", args: { id: "f1", diagramId: "ctx" } });
+    await sent[0]?.answer({ kind: "idInUse", ids: ["f1", "elsewhere"] });
+    expect(rewrites).toEqual([{ f1: "new1" }]);
+    expect(sent[1]?.body.command).toEqual({ type: "addFlow", args: { id: "new1", diagramId: "ctx" } });
+  });
+
   test("a refusal naming no id the command holds stops instead of sending it again", async () => {
     const { queue, sent, rewrites } = setup();
     queue.enqueue(command(1));
@@ -349,5 +357,45 @@ describe("closing the page", () => {
     await time.advance(60_000);
     expect(event.defaultPrevented).toBe(false);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("a heartbeat's version", () => {
+  test("a version other than the saved one, with nothing being sent, means the project changed elsewhere", () => {
+    const { queue } = setup();
+    queue.watchVersion()(45);
+    expect(queue.status().state).toBe("outOfSync");
+  });
+
+  test("the saved version keeps the tab editing", () => {
+    const { queue } = setup();
+    queue.watchVersion()(41);
+    expect(queue.status().state).toBe("saved");
+  });
+
+  test("a reply that crossed a save in flight is not judged", async () => {
+    const { queue, sent } = setup();
+    queue.enqueue(command(1));
+    const check = queue.watchVersion();
+    await sent[0]?.answer(saved(42));
+    check(41);
+    expect(queue.status().state).toBe("saved");
+  });
+
+  test("a reply sent before a save and answered after it is not judged", async () => {
+    const { queue, sent } = setup();
+    const check = queue.watchVersion();
+    queue.enqueue(command(1));
+    await sent[0]?.answer(saved(42));
+    check(41);
+    expect(queue.status().state).toBe("saved");
+  });
+
+  test("while a send waits to be retried the server may hold it, so it is not judged", async () => {
+    const { queue, sent } = setup();
+    queue.enqueue(command(1));
+    await sent[0]?.answer({ kind: "retry" });
+    queue.watchVersion()(42);
+    expect(queue.status().state).toBe("offline");
   });
 });

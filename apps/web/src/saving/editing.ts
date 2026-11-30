@@ -4,7 +4,7 @@
 // the page goes away. A read-only tab sends no heartbeat, so it never claims a free
 // lease for a document it has not loaded; it edits only through a takeover.
 import type { SaveApi, TakeOverResult } from "./api.ts";
-import type { Clock, SaveQueue } from "./queue.ts";
+import { type Clock, type SaveQueue, sends } from "./queue.ts";
 
 export const HEARTBEAT_MS = 20_000;
 
@@ -29,7 +29,9 @@ export function createEditing(options: EditingOptions): Editing {
   const { api, projectId, queue, clock, page, visibility } = options;
   let timer: unknown = null;
 
-  const isEditing = () => queue.status().state !== "readOnly";
+  // A queue that cannot send (out of sync, signed out, read-only and the rest) keeps
+  // no lease alive: its tab is not editing until the queue sends again.
+  const isEditing = () => sends(queue.status().state);
 
   function stop(): void {
     if (timer !== null) clock.clearTimeout(timer);
@@ -47,8 +49,12 @@ export function createEditing(options: EditingOptions): Editing {
     timer = null;
     if (!isEditing()) return;
     const sentFor = queue.editSessionId();
+    const checkVersion = queue.watchVersion();
     void api.heartbeat(projectId, sentFor).then((result) => {
-      if (result.kind === "ok" && !result.editing && queue.editSessionId() === sentFor) {
+      if (result.kind !== "ok" || queue.editSessionId() !== sentFor) return;
+      if (result.editing) {
+        checkVersion(result.version);
+      } else {
         queue.loseEditing();
         stop();
       }
@@ -62,8 +68,14 @@ export function createEditing(options: EditingOptions): Editing {
   }
 
   function onPageHide(): void {
-    if (isEditing()) api.release(projectId, queue.editSessionId());
+    if (queue.status().state !== "readOnly") api.release(projectId, queue.editSessionId());
   }
+
+  // Stop when the queue stops sending, and start again when it sends once more.
+  const unsubscribe = queue.subscribe(({ state }) => {
+    if (!sends(state)) stop();
+    else if (timer === null) schedule();
+  });
 
   visibility.addEventListener("visibilitychange", onVisibilityChange);
   page.addEventListener("pagehide", onPageHide);
@@ -81,6 +93,7 @@ export function createEditing(options: EditingOptions): Editing {
     },
     dispose() {
       stop();
+      unsubscribe();
       visibility.removeEventListener("visibilitychange", onVisibilityChange);
       page.removeEventListener("pagehide", onPageHide);
     },
