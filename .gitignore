@@ -27,3 +27,6 @@ coverage/
 # Playwright's report and result folders.
 playwright-report/
 test-results/
+
+# Vitest browser mode puts failure screenshots here.
+apps/web/.vitest/
