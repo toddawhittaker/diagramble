@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@diagramble/model": "*"
+    "@diagramble/model": "*",
+    "zod": "4.6.7"
   }
 }
