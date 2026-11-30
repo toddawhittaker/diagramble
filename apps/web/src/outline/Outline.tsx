@@ -2,13 +2,14 @@
 // same diagram as the canvas, as lists a student can edit with the keyboard alone, the
 // non-drag alternative of WCAG 2.5.7 (VISION.md section 5, "Accessibility and keyboard
 // modeling").
-import { apply, type ProjectDocument } from "@diagramble/model";
+import type { ProjectDocument } from "@diagramble/model";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button, Dialog, GridList, GridListItem, Heading, Modal, ModalOverlay,
 } from "react-aria-components";
 import { expandCommand } from "../store/expand.ts";
 import { KIND_NAMES } from "../store/kinds.ts";
+import { deleteProcess, deleteProcessQuestion, removeFromDiagram } from "../store/remove.ts";
 import { StatusLine, useStatusMessage } from "../status/StatusLine.tsx";
 import {
   AddItemForm, ControlFlowForm, FlowForm, RenameForm, type Dispatch,
@@ -103,31 +104,17 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
   const cancelTo = (rowId: string) => () => close(rowId, "");
 
   const removeItem = (row: ItemRow) => {
-    if (row.kind === "process") {
-      const command = { type: "deleteElement", args: { elementId: row.id } };
-      const trial = apply(doc, command, "student");
-      if (!trial.ok) return say(trial.message);
-      return setMode({ type: "confirmDelete", row });
-    }
-    let after = doc;
-    for (const occurrenceId of row.occurrenceIds) {
-      const result = dispatch({ type: "removeOccurrence", args: { occurrenceId } });
-      if (!result.ok) return say(result.message);
-      after = result.session.doc;
-    }
-    // SPEC.md 4.1: removeOccurrence takes the flows attached to it on this diagram too.
-    const flowsGone = outline.flows.length - buildOutline(after, diagramId).flows.length;
-    const withFlows = flowsGone === 0 ? "" : ` and its ${flowsGone === 1 ? "one flow" : `${flowsGone} flows`}`;
-    say(`Removed ${row.label}${withFlows} from this diagram; ${row.label} is still in the project.`);
-    setFocusTarget(nextRow(outline.items, row.id) ?? "items");
+    const step = removeFromDiagram(doc, diagramId, row.id, row.label, dispatch);
+    if (step.type === "confirm") return setMode({ type: "confirmDelete", row });
+    say(step.message);
+    if (step.type === "removed") setFocusTarget(nextRow(outline.items, row.id) ?? "items");
   };
 
-  const deleteProcess = (row: ItemRow) => {
-    const result = dispatch({ type: "deleteElement", args: { elementId: row.id } });
+  const confirmDelete = (row: ItemRow) => {
+    const result = deleteProcess(row.id, row.label, row.childDiagramId !== null, dispatch);
     setMode(null);
-    if (!result.ok) return say(result.message);
-    say(`Deleted the process ${row.label}${row.childDiagramId === null ? "" : " and its child diagram"}.`);
-    setFocusTarget(nextRow(outline.items, row.id) ?? "items");
+    say(result.message);
+    if (result.ok) setFocusTarget(nextRow(outline.items, row.id) ?? "items");
   };
 
   const deleteFlow = (id: string, words: string, rows: { id: string }[], list: string) => {
@@ -297,18 +284,17 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
       >
         <Modal className="outline-confirm-modal">
           <Dialog role="alertdialog" className="outline-confirm">
-            {mode?.type === "confirmDelete" && (
-              <>
-                <Heading slot="title">Delete the process {mode.row.label}?</Heading>
-                <p>
-                  {mode.row.childDiagramId === null
-                    ? "The process is deleted from the project, with the flows that touch it."
-                    : "The process is deleted from the project with its child diagram and everything below it. Items shown only there stay in the project, unplaced."}
-                </p>
-                <Button onPress={() => deleteProcess(mode.row)}>Delete the process</Button>
-                <Button autoFocus onPress={() => close(mode.row.id, "")}>Cancel</Button>
-              </>
-            )}
+            {mode?.type === "confirmDelete" && (() => {
+              const question = deleteProcessQuestion(mode.row.label, mode.row.childDiagramId !== null);
+              return (
+                <>
+                  <Heading slot="title">{question.heading}</Heading>
+                  <p>{question.body}</p>
+                  <Button onPress={() => confirmDelete(mode.row)}>{question.confirm}</Button>
+                  <Button autoFocus onPress={() => close(mode.row.id, "")}>Cancel</Button>
+                </>
+              );
+            })()}
           </Dialog>
         </Modal>
       </ModalOverlay>

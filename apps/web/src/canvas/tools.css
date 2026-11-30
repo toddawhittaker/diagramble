@@ -239,7 +239,64 @@
   background: var(--select-tint, Highlight);
 }
 
+/* The canvas's menus: on a symbol, or on the empty canvas. The anchor is the point the
+   menu opens at, and takes no room or pointer. */
+.canvas-menu-anchor {
+  position: fixed;
+  inline-size: 0;
+  block-size: 0;
+  pointer-events: none;
+}
+
+.canvas-menu-popover {
+  min-inline-size: 13rem;
+  max-inline-size: min(20rem, calc(100vw - 32px));
+  border: 1px solid var(--ink, CanvasText);
+  background: var(--paper, Canvas);
+  color: var(--ink, CanvasText);
+  font-family: var(--font-body, system-ui);
+  box-shadow: 2px 2px 0 var(--muted, GrayText);
+}
+
+.canvas-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  outline: none;
+}
+
+.canvas-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-block-size: 24px;
+  padding: 6px 12px;
+  cursor: default;
+  outline: none;
+}
+
+.canvas-menu-item[data-focused] {
+  background: var(--select-tint, Highlight);
+}
+
+.canvas-menu-item[data-focus-visible] {
+  outline: 2px solid var(--select, Highlight);
+  outline-offset: -2px;
+}
+
+.canvas-menu-item[data-disabled] {
+  color: var(--muted, GrayText);
+}
+
+.canvas-menu-item [slot="description"] {
+  font-size: 0.8125rem;
+}
+
 @media (forced-colors: active) {
+  .canvas-menu-item[data-focused] {
+    outline: 2px solid Highlight;
+  }
+
   .tool-strip button[data-selected] {
     border-color: Highlight;
     outline: 2px solid Highlight;
