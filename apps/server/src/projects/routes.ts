@@ -68,7 +68,7 @@ export function projectRoutes(
 ): void {
   const limiter = createSaveLimiter({ now });
 
-  /** Refuse the request with 429 when the account has spent its allowance; saves and the lease share it. */
+  /** Refuse the request with 429 when the account has spent its allowance; opening, saves and the lease share it. */
   async function limited(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
     const check = limiter.take(accountOf(request));
     if (check.allowed) return undefined;
@@ -92,7 +92,7 @@ export function projectRoutes(
       return reply.code(500).send({ code: "serverError", message: SERVER_ERROR });
     });
 
-    scope.post("/api/projects/open", { bodyLimit: SMALL_BODY_BYTES }, async (request, reply) => {
+    scope.post("/api/projects/open", { bodyLimit: SMALL_BODY_BYTES, preHandler: limited }, async (request, reply) => {
       const body = openBody.safeParse(request.body);
       if (!body.success) return badRequest(reply);
       const opened = await openProject(db, accountOf(request), body.data.courseId, new Date(now()));
