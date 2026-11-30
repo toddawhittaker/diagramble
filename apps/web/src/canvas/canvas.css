@@ -11,6 +11,7 @@
   position: relative;
   block-size: 100%;
   min-block-size: 480px;
+  container: canvas / inline-size;
   color: var(--canvas-ink);
   background: var(--canvas-paper);
 }
@@ -27,7 +28,8 @@
 }
 
 .canvas .react-flow__node.selected > .symbol {
-  box-shadow: 0 0 0 3px var(--canvas-select);
+  outline: 2px solid var(--canvas-select);
+  outline-offset: 3px;
 }
 
 .symbol {
@@ -77,12 +79,16 @@
   margin-block-end: 6px;
   padding: 1px 8px;
   border: 1px solid var(--canvas-ink);
-  border-radius: 4px;
-  background: transparent;
+  border-radius: 0;
+  background: var(--canvas-paper);
   color: inherit;
   font: inherit;
   font-size: 0.75rem;
   cursor: pointer;
+}
+
+.symbol-action[data-hovered] {
+  background: color-mix(in srgb, var(--canvas-ink) 8%, var(--canvas-paper));
 }
 
 .symbol-action[data-focus-visible] {
@@ -166,7 +172,8 @@
 .zoom-control {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  margin: 8px;
   padding: 2px;
   border: 1px solid var(--canvas-muted);
   background: var(--canvas-paper);
@@ -176,30 +183,54 @@
   min-inline-size: 28px;
   min-block-size: 28px;
   border: none;
+  border-radius: 0;
   background: transparent;
   color: var(--canvas-ink);
   font: inherit;
+  font-size: 1.125rem;
+  line-height: 1;
   cursor: pointer;
+}
+
+.zoom-button[data-hovered] {
+  background: color-mix(in srgb, var(--canvas-ink) 8%, var(--canvas-paper));
 }
 
 .zoom-button[data-focus-visible] {
   outline: 2px solid var(--canvas-select);
+  outline-offset: 1px;
 }
 
 .zoom-level {
-  min-inline-size: 4ch;
+  min-inline-size: 5ch;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
+/* React Flow's credit stays visible, in the sheet's own colours. */
+.canvas .react-flow__attribution {
+  background: transparent;
+  color: var(--canvas-muted);
+  font-size: 0.6875rem;
+}
+
+.canvas .react-flow__attribution a {
+  color: inherit;
+}
+
+/* Under the tool strip, which is one row high at every width, so a sentence never hides a tool. */
 .canvas-status {
   position: absolute;
-  inset-block-start: 8px;
+  z-index: 5;
+  inset-block-start: 52px;
   inset-inline: 8px;
+  max-inline-size: 48rem;
   margin: 0;
   padding: 6px 10px;
-  border: 1px solid var(--canvas-ink);
+  border: 1px solid var(--canvas-muted);
   background: var(--canvas-paper);
+  font-size: 0.875rem;
 }
 
 /* Kept in the page while empty, so a screen reader hears the sentence when it appears. */
