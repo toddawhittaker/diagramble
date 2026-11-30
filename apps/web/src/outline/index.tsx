@@ -2,6 +2,7 @@ import { useNavigate, useParams } from "react-router";
 import { useDocument, dispatch } from "../store/hooks.ts";
 import { newId } from "../store/ids.ts";
 import { Outline } from "./Outline.tsx";
+import "./outline.css";
 
 export function OutlineScreen() {
   const { diagramId = "" } = useParams();
