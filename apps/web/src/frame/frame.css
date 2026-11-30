@@ -1,0 +1,179 @@
+/* The frame (docs/mockups/BRIEFS.md 1.1): one sheet of paper, regions split by hairlines. */
+
+.frame {
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  height: 100%;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 20px 12px;
+  background: var(--paper);
+  border-block-end: 1px solid var(--hairline);
+}
+
+.topbar-product {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+
+.wordmark {
+  display: block;
+  height: 26px;
+  width: auto;
+}
+
+.topbar-project {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--ink);
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- The navigator ---- */
+
+.navigator {
+  overflow-y: auto;
+  background: var(--side-paper);
+  border-inline-end: 1px solid var(--hairline);
+}
+
+.navigator-heading {
+  padding: 10px 12px 4px;
+  font-size: 16px;
+}
+
+.navigator-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each step down the tree indents one step; a long title wraps rather than hiding. */
+.navigator-row {
+  display: block;
+  min-height: 36px;
+  padding-block: 8px;
+  padding-inline: calc(9px + var(--depth, 1) * 12px) 12px;
+  border-inline-start: 3px solid transparent;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  outline-offset: -2px;
+}
+
+.navigator-row:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.navigator-row[aria-current="page"] {
+  border-inline-start-color: var(--select);
+  outline: 2px solid var(--select);
+  outline-offset: -2px;
+  background: var(--select-tint);
+}
+
+/* ---- The main area ---- */
+
+.frame-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+  container: main / inline-size;
+}
+
+.frame-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+.page-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: var(--header-h);
+  padding: 10px 20px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.page-header-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* The slash ends a crumb, so a wrapped line never starts with one. */
+.breadcrumb li:not(:last-child)::after {
+  content: "/";
+  padding-inline: 6px;
+}
+
+.breadcrumb a {
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.page-title {
+  font-size: 28px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.page-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.undo-redo {
+  display: flex;
+  gap: 8px;
+}
+
+/* A narrow main area: the title takes the whole line and the controls go under it. */
+@container main (width < 720px) {
+  .page-header-text {
+    flex-basis: 100%;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 40rem;
+  padding: 32px 20px;
+}

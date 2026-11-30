@@ -48,9 +48,9 @@ gitleaks for the pre-commit hook (`git config core.hooksPath .githooks` once per
 | Command | What it does |
 |---|---|
 | `npm ci` | Install the workspaces from the root lockfile |
-| `npm run typecheck` / `npm run lint` / `npm test` | The three fast checks, over every workspace. `lint` also runs the boundary check |
+| `npm run typecheck` / `npm run lint` / `npm test` | The three fast checks, over every workspace. `lint` also runs the boundary check. `npm test` needs Chromium once per machine: `npx playwright install --only-shell chromium` in `apps/web` (CI does it first) |
 | `npm run build` | Build `apps/web` with Vite |
-| `npm run test:browser` | The browser tests, in the workspaces that have them |
+| `npm run test:browser` | The Playwright tests: builds `apps/web`, then runs them against `vite preview` |
 | `npm run dev --workspace @diagramble/web` | Serve the web app with Vite |
 | `docker compose up -d --build` | Run the app and PostgreSQL as deployed; WORKFLOW.md, "Local development", covers the `.env`, the test database and the `account` command |
 | `npm ci`, `npm run typecheck` / `lint` / `test` / `build` / `dev` | The same checks for the prototype, run in `prototype/`; `dev` serves http://localhost:5173 |

@@ -1,0 +1,503 @@
+/* The outline view (docs/mockups/BRIEFS.md section 4) in the Drafting Paper style
+   (docs/mockups/STYLES.md, "Chosen"): lists ruled by hairlines, square corners, and the
+   selection colour only on the row being edited. */
+
+.outline {
+  container: outline / inline-size;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  overflow-y: auto;
+}
+
+/* The live region keeps its line while empty, so a sentence appearing moves nothing. */
+.outline-status {
+  min-block-size: 2.25rem;
+  padding: 8px 20px;
+  font-size: 0.875rem;
+}
+
+.outline-section {
+  padding-inline: 20px;
+  padding-block-end: 24px;
+}
+
+.outline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.outline-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-end: auto;
+  font-size: 1.125rem;
+}
+
+/* A number standing on its own sits in a count chip (STYLES.md, "Chips"). */
+.outline-count {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding-inline: 8px;
+  border-radius: 11px;
+  background: var(--count-tint);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* The buttons are the theme's: square, a 1-pixel ink outline on paper, the primary solid ink. */
+.outline-head > button,
+.outline-row .react-aria-Button,
+.outline-form-buttons button,
+.outline-confirm .react-aria-Button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 30px;
+  padding-inline: 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.outline-head > button:hover,
+.outline-row .react-aria-Button[data-hovered],
+.outline-form-buttons button:hover,
+.outline-confirm .react-aria-Button[data-hovered] {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.outline-form-buttons button[type="submit"],
+.outline-confirm .react-aria-Button:first-of-type {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.outline-row .react-aria-Button {
+  justify-self: start;
+  min-block-size: 26px;
+  padding-inline: 9px;
+  font-size: 0.8125rem;
+}
+
+.outline-row .react-aria-Button[data-focus-visible],
+.outline-confirm .react-aria-Button[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+/* ---- The lists ---- */
+
+.outline-section[data-list="items"] {
+  --outline-cols: minmax(7rem, 9rem) minmax(0, 1fr) max-content max-content;
+}
+
+.outline-section[data-list="flows"] {
+  --outline-cols: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.outline-section[data-list="controls"] {
+  --outline-cols: minmax(0, 1.2fr) minmax(0, 2fr);
+}
+
+.outline-columns,
+.outline-row {
+  display: grid;
+  grid-template-columns: var(--outline-cols);
+  align-items: center;
+  column-gap: 12px;
+  padding-inline: 12px;
+}
+
+.outline-columns {
+  padding-block: 6px;
+  border-block-end: 1px solid var(--hairline);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.outline-section .react-aria-GridList {
+  outline: none;
+}
+
+.outline-section .react-aria-GridList[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+
+.outline-row {
+  min-block-size: 40px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--hairline);
+  border-inline-start: 3px solid transparent;
+  padding-inline-start: 9px;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.outline-row > [role="gridcell"] > *,
+.outline-row span {
+  min-inline-size: 0;
+}
+
+.outline-row[data-hovered] {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.outline-row[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: -2px;
+}
+
+/* The row being edited is the selected item: the selection bar and tint, as in the navigator. */
+.outline-row[data-editing] {
+  border-inline-start-color: var(--select);
+  background: var(--select-tint);
+}
+
+.outline-section[data-list="items"] .outline-row span:nth-child(3) {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.outline-muted {
+  color: var(--muted);
+}
+
+/* The empty list says what to do, in the row's own place. */
+.react-aria-GridList[data-empty] {
+  display: block;
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+/* ---- The forms ---- */
+
+.outline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  /* It follows its list's section; drawn up into that section's spacing, it reads as part of the list. */
+  margin: -24px 20px 24px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--hairline);
+  border-block-start: none;
+}
+
+/* A form that edits a row carries the row's selection bar, so the two read as one. */
+.outline-section:has(.outline-row[data-editing]) + .outline-form {
+  border-inline-start: 3px solid var(--select);
+  padding-inline-start: 9px;
+}
+
+.outline-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 11rem;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.outline-field label,
+.outline-field .react-aria-Label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.outline-form input,
+.outline-form select {
+  block-size: 34px;
+  min-inline-size: 0;
+  inline-size: 100%;
+  padding-inline: 8px;
+  border: 1px solid var(--muted);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.outline-form input:focus-visible,
+.outline-form select:focus-visible,
+.outline-form input[data-focused] {
+  border-color: var(--ink);
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.outline-combo {
+  display: flex;
+}
+
+.outline-combo input {
+  flex: 1 1 auto;
+}
+
+.outline-combo .react-aria-Button {
+  flex: none;
+  inline-size: 34px;
+  margin-inline-start: -1px;
+  border: 1px solid var(--muted);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.outline-hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.outline-form-buttons {
+  display: flex;
+  gap: 8px;
+  /* Lines the buttons up with the boxes, under the small labels. */
+  padding-block-start: calc(0.8125rem * 1.4 + 4px);
+}
+
+.outline-form-buttons button {
+  min-block-size: 34px;
+}
+
+.outline-form-refusal {
+  flex-basis: 100%;
+  color: var(--error);
+  font-size: 0.875rem;
+}
+
+.outline-form-buttons button:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+/* The carries list opens outside the outline, so it is styled by its trigger. */
+.react-aria-Popover[data-trigger="ComboBox"] {
+  min-inline-size: var(--trigger-width);
+  max-block-size: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--muted);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.react-aria-Popover[data-trigger="ComboBox"] .react-aria-ListBox {
+  outline: none;
+}
+
+.react-aria-Popover[data-trigger="ComboBox"] .react-aria-ListBoxItem {
+  padding: 6px 10px 6px 7px;
+  border-inline-start: 3px solid transparent;
+  outline: none;
+  cursor: default;
+}
+
+.react-aria-Popover[data-trigger="ComboBox"] .react-aria-ListBoxItem[data-focused] {
+  border-inline-start-color: var(--select);
+  background: var(--select-tint);
+}
+
+/* ---- The key bar, along the bottom of the work area ---- */
+
+.outline-keys {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-block-start: auto;
+  padding: 10px 20px;
+  border-block-start: 1px solid var(--hairline);
+  background: var(--paper);
+  font-size: 0.875rem;
+}
+
+.outline-keys ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-keys li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.outline-keys kbd {
+  display: inline-block;
+  min-inline-size: 22px;
+  padding-inline: 5px;
+  border: 1px solid var(--muted);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: center;
+}
+
+.outline-keys > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.outline-keys > button span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outline-keys > button:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+
+.outline-all-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 6px 20px;
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.outline-all-keys > div {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.outline-all-keys dd {
+  margin: 0;
+}
+
+/* ---- Confirming a delete ---- */
+
+/* A modal over the whole window: the page dims behind it and the dialog sits in the middle. */
+.outline-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.outline-confirm-modal {
+  max-inline-size: 30rem;
+  max-block-size: 100%;
+  overflow-y: auto;
+}
+
+.outline-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  outline: none;
+}
+
+.outline-confirm h2 {
+  flex-basis: 100%;
+  font-size: 1.125rem;
+}
+
+.outline-confirm p {
+  flex-basis: 100%;
+}
+
+/* ---- A narrow outline: each row stacks its cells, and the column headings go ---- */
+
+@container outline (width < 34rem) {
+  .outline-columns {
+    display: none;
+  }
+
+  .outline-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    row-gap: 2px;
+  }
+
+  .outline-row > [role="gridcell"] > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .outline-section[data-list="items"] .outline-row span:first-child {
+    font-size: 0.8125rem;
+  }
+
+  .outline-section[data-list="items"] .outline-row span:nth-child(3) {
+    text-align: start;
+  }
+
+  .outline-section[data-list="flows"] .outline-row span:nth-child(n + 2)::before,
+  .outline-section[data-list="controls"] .outline-row span:nth-child(2)::before {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .outline-section[data-list="flows"] .outline-row span:nth-child(2)::before {
+    content: "From ";
+  }
+
+  .outline-section[data-list="flows"] .outline-row span:nth-child(3)::before,
+  .outline-section[data-list="controls"] .outline-row span:nth-child(2)::before {
+    content: "To ";
+  }
+
+  .outline-section,
+  .outline-status {
+    padding-inline: 12px;
+  }
+
+  .outline-form {
+    margin-inline: 12px;
+  }
+
+  .outline-section[data-list="controls"] .outline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .outline-keys {
+    padding-inline: 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  .outline-count {
+    border: 1px solid CanvasText;
+  }
+
+  .outline-row[data-editing] {
+    border-inline-start-color: Highlight;
+  }
+}

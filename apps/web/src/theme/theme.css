@@ -1,0 +1,199 @@
+/* Drafting Paper, light and dark (docs/mockups/STYLES.md, "Chosen"). Each colour has one
+   meaning; use the variables, never a hex value. The page follows the system setting until
+   the student picks a mode, which sets data-theme on the root. */
+
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(#f7f3ea, #1a1917); /* the top bar, the work area and the canvas */
+  --side-paper: light-dark(#f1ece1, #22201c); /* the navigator and the right panel */
+  --ink: light-dark(#1e2a38, #ece6d8); /* text, diagram lines, the primary button */
+  --muted: light-dark(#6b6558, #a39c8c); /* secondary text */
+  --hairline: light-dark(#c9c1b2, #3d3933); /* dividers, borders, the canvas grid */
+  --select: light-dark(#1f5fa8, #7fb2ea); /* the selected item, and nothing else */
+  --select-tint: light-dark(#dce8f5, #1f3044);
+  --error: light-dark(#b3261e, #f0776c);
+  --warning: light-dark(#a86f00, #e3ac3f);
+  --ok: light-dark(#2f6b3a, #7cc08b);
+  --ai: light-dark(#5a3ea8, #ad95f2); /* text written by AI, and nothing else */
+  --disabled: light-dark(#a8a294, #5e5a51);
+  --on-error: light-dark(#ffffff, #1a1917); /* the exclamation mark inside the error mark */
+  --on-warning: light-dark(#ffffff, #1a1917);
+  --on-ink: light-dark(#f7f3ea, #1a1917); /* text on the primary button */
+  /* Chip backgrounds: a pale wash of the colour of the mark inside, never used alone. */
+  --error-tint: light-dark(#f5deda, #3b2220);
+  --warning-tint: light-dark(#f3e6c8, #372c16);
+  --ok-tint: light-dark(#dce8dc, #1f3125);
+  --ai-tint: light-dark(#e5dff2, #2a2440);
+  --count-tint: light-dark(#e6e0d3, #2f2c27);
+
+  --font-title: "Source Serif 4", Georgia, serif;
+  --font-body: "Source Sans 3", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --topbar-h: 48px;
+  --nav-w: 240px;
+  --header-h: 72px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-title);
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+/* Buttons: square, a 1-pixel ink outline on paper; the primary button is solid ink. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding-inline: 14px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn[data-hovered] {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.btn-primary {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.btn[data-disabled] {
+  border-color: var(--disabled);
+  background: transparent;
+  color: var(--disabled);
+  cursor: default;
+}
+
+/* A two-part switch. The current choice has the selection outline and nothing filled. */
+.switch {
+  display: inline-flex;
+}
+
+.switch-option {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding-inline: 14px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.switch-option + .switch-option {
+  margin-inline-start: -1px;
+}
+
+.switch-option[data-hovered],
+.switch-option:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.switch-option[data-selected],
+.switch-option[aria-current="page"] {
+  position: relative;
+  border-color: var(--select);
+  outline: 1px solid var(--select);
+  outline-offset: -2px;
+  background: var(--select-tint);
+}
+
+.switch-option[data-focus-visible],
+.switch-option:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+/* Forced colours drop the tint, so the current choice keeps a thick border in a system colour. */
+@media (forced-colors: active) {
+  .switch-option[data-selected],
+  .switch-option[aria-current="page"] {
+    border: 3px solid Highlight;
+    outline: none;
+  }
+}
+
+.switch-small .switch-option {
+  height: 26px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
