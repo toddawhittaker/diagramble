@@ -460,7 +460,7 @@ describe("undo and redo", () => {
         seq: String(from + i),
         edit_session_id: p.editSessionId,
         command: JSON.stringify({ type: "redo" }),
-        origin: "student",
+        origin: "student" as const,
         patch: "[]",
         inverse: "[]",
       }));
