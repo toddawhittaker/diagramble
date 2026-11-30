@@ -54,6 +54,7 @@ this document wins. Section 14 lists the points still open.
 | Flow identity | Separate flow elements, each carrying a shared dictionary definition | See section 3.3 |
 | AI | Agent integration must be possible from the start | See section 7. No AI feature is built in Release 0 |
 | Accessibility | Essential. Students with disabilities must be able to do all their work. The target is the Web Content Accessibility Guidelines (WCAG) 2.2 Level AA | The keyboard outline of section 2 item 5 is the first step. Every screen is held to the target |
+| Screen sizes | The smallest supported screen is a tablet, 768 CSS pixels wide. Phones are not supported, and the web app does not reflow below 768 pixels | WCAG 2.2 criterion 1.4.10 (Reflow, at 320 pixels) is a known, deliberate exception to the Accessibility target. The Release 2 conformance report lists it |
 | Data retention | A requirement before Release 1's live course. An instructor can archive an old course, which makes it read-only for everyone while its students keep their projects. A retention policy decides how long logs, analytics, AI usage records, checkpoints and archived courses are kept before they are deleted. An account can be deleted | The default period is two years for every kind of record the policy covers: command logs and snapshots, analytics, AI usage records and logged AI exchanges, the request log of API keys, checkpoints, and archived courses. The system administrator can change it ("Administration" below). Periods are counted in years. A snapshot at the cut point keeps a project whole (section 3.6) |
 | Student records | Each institution that hosts Diagramble is responsible for its own compliance with the Family Educational Rights and Privacy Act (FERPA), the United States student privacy law, and for any agreements it needs | Access is a plain role check in the app: a student works on their own projects, an instructor can see the work of students in their courses, and the system administrator can see everything. What anyone actually sees is decided by which screens the app provides. Diagramble supplies what a host needs to comply: the retention settings and account deletion of "Data retention", the rules on the AI provider of section 7 item 7, and a data inventory in the operations document ("Administration") that says what is stored, where, and for how long |
 | Administration | An administrator interface, built in Release 1. Each deployment has one system administrator, above instructors. The administrator sets the data retention periods, manages Canvas platform registrations, and in Release 2 sets up the other ways of signing in ("Sign-in") | The first administrator is created by the first sign-in with a break-glass password: a password kept for emergencies, set when the deployment is installed. Administrators, and only administrators, must use a second factor, either a passkey or an authenticator app with time-based one-time codes. Text messages (SMS) are never offered, because they are easy to intercept. Backups, restore, monitoring, health checks and the data inventory of "Student records" are described in an operations document. The administrator interface shows their state, such as the server's status and when the last backup ran |
@@ -69,8 +70,12 @@ In scope:
 1. The semantic model and its commands, as a tested library with no user interface.
 2. The DFD rules in section 5, including balancing through the dictionary.
 3. The three test cases in section 6, passing as automated tests.
-4. A minimal canvas that shows one model on a context diagram and its child diagrams.
-5. A minimal outline view in which a keyboard-only user can build a context diagram.
+4. A minimal canvas that shows one model on a context diagram and its child diagrams. It also
+   edits: a tool strip (Select, Move, Process, Data store, External entity, Data flow and Control
+   flow) adds symbols by click and connects them by drag, and a Tidy button lays the diagram out
+   (section 3.5).
+5. A minimal outline view in which a keyboard-only user can build a context diagram. It is the
+   keyboard path for everything the canvas does by dragging.
 6. A launch from a mock LTI 1.3 platform, including one inside a frame, that signs the
    user in and opens their saved project. The mock replaces a real Canvas for Release 0
    (section 12).
@@ -210,7 +215,7 @@ A view records how elements appear on one diagram. It holds no meaning.
 | Record | Fields | Notes |
 | --- | --- | --- |
 | Node occurrence | `id`, `diagramId`, `elementId`, `x`, `y`, `width`, `height` | An external entity or data store may have several occurrences on one diagram |
-| Flow route | `id`, `flowId`, `diagramId`, `sourceOccurrenceId`, `targetOccurrenceId`, `points` | Says which occurrence each end attaches to. A route has its own identifier, so that the same collection can hold the entity relationship diagram's lines, which appear on several diagrams. In Release 0 each data flow and control flow has exactly one route, on its own diagram. An off-diagram end has no occurrence: its field is empty, and the note is drawn at the last point of the route. A control flow's route has no source occurrence |
+| Flow route | `id`, `flowId`, `diagramId`, `sourceOccurrenceId`, `targetOccurrenceId`, `points` | Says which occurrence each end attaches to. A route has its own identifier, so that the same collection can hold the entity relationship diagram's lines, which appear on several diagrams. In Release 0 each data flow and control flow has exactly one route, on its own diagram. An off-diagram end has no occurrence: its field is empty, and the note is drawn at the last point of the route when it has points, and otherwise where the list below says. A control flow's route has no source occurrence |
 
 Symbols follow the Gane and Sarson style that the textbook uses (Figure 4-13). A process
 is a rounded rectangle with its number in a band across the top. A data store is an
@@ -219,6 +224,35 @@ square-cornered rectangle. Release 0 draws only this style.
 
 Removing the last occurrence of an external entity or data store leaves the element in
 the model as "unplaced". Deleting the element is a separate command.
+
+Where the screens draw and place things, none of which is stored in the model:
+
+- **The outline's column rule.** The outline puts a new symbol in a column set by its
+  kind: external entities at x = -200, processes at x = 0 and data stores at x = 240, at a
+  fixed size for the kind (120 by 90, 160 by 120 and 200 by 56). The symbol goes 40 below
+  the lowest symbol whose horizontal span overlaps its column, or at y = 0 when there is
+  none. The rule never moves a symbol a student placed, and one add is one command and one
+  undo step.
+- **Tidy.** The canvas's "Tidy this diagram" button runs elkjs's layered layout once, on
+  request. It sends one `moveOccurrence` for each symbol that moves, so each move is its own
+  undo step. Symbols keep their size, the diagram's top-left corner stays where it was, and
+  routes and elements do not change. Every move is checked against the model before any is
+  sent, so Tidy moves all the symbols or none. If the diagram changes while the layout is
+  loading, Tidy moves nothing and asks the student to press it again.
+- **Free ends.** `expandProcess` makes routes with no points, so the canvas works out the
+  spot and writes nothing. An off-diagram end is a note, "To Process n" or "From Process n",
+  and an unattached end is a dot. Both go outside the box that holds the diagram's symbols,
+  on the side nearest the attached symbol, and several ends on one spot stack along that
+  side. If a route stores points, the free end is drawn at its first or last point.
+- **Control flows.** A control flow has no source symbol, so its dotted line starts 64
+  units above its target process. Several control flows into one process start 28 units
+  apart.
+- **Parallel flows.** Data flows between the same two symbols are drawn side by side, 28
+  units apart, and a label that would sit on a symbol moves along its line.
+- **Moving by keyboard.** On the canvas, arrow keys move a selected symbol on screen, and
+  one `moveOccurrence` is sent when the keys have been quiet for 500 milliseconds, or on
+  blur. A drag sends one on drag end. The Move tool is the single-pointer alternative to
+  dragging (WCAG 2.5.7): click a symbol, then click its new centre.
 
 The model also checks that the views agree with the elements: every occurrence shows a
 process, external entity or data store on an existing diagram, a route is on its flow's
@@ -311,11 +345,12 @@ for each nonfunctional type (section 10.3).
 
 What "above the project" changes:
 
-- No rule reports a finding on a diagram above the top diagram, or on an element that
-  is shown only there.
+- No finding is reported on a diagram above the top diagram, or on an element that
+  is shown only there (section 5.1).
 - The top diagram is balanced against its parent process only when that process has at
-  least one flow. An empty parent means the level above was not asked for. A parent with
-  flows is a given fragment, and the student's diagram must balance with it.
+  least one data flow on its diagram. A control flow does not count. A parent with no
+  data flow means the level above was not asked for. A parent with data flows is a given
+  fragment, and the student's diagram must balance with it.
 - PDF export leaves out the diagrams above the top diagram unless the student includes them.
 
 ### 3.8 Projects and starter cases
@@ -645,8 +680,20 @@ added in the first release. They are not part of Release 0.
 | `expandData` | The data elements a definition is ultimately composed of |
 | `search` | Every element whose name, aliases, description or notes contain the given text. It can be narrowed to one kind of element, to one diagram, and to elements with no description or elements used nowhere. This is the repository search of Visible Analyst, and it answers tidy-up questions before a project is handed in |
 | `getFragment` | One process of a diagram with its flows and the elements at their other ends. This is the textbook's DFD fragment (page 146). See section 8.4 |
-| `getFindings` | The results of running a rule profile (section 5.1) |
+| `getFindings` | The findings of the built-in rule profile (section 5.1). It takes no arguments |
 | `preview` | The model and findings that a list of commands would produce, without applying them |
+
+`getFindings` and `preview` live in `packages/rules`, which exports them as
+`findingQueries`, because the model's registry cannot import the rules. The model's
+`toolDefinitions()` therefore lists only the model's own queries and commands. The
+Release 1 AI work joins the two lists where it builds the tool list (section 7). The
+plain function `getFindings(doc, profile?)` takes an optional profile, for tests.
+
+`preview` applies the commands in order to a copy of the document, as a student's
+commands (origin `student`). It stops at the first command that `apply` refuses and
+returns that command's position in the list with `apply`'s code and message, and no
+document. Otherwise it returns the resulting document and its findings. `undo` and `redo`
+are session commands, so `preview` refuses them as unknown.
 
 ## 5. Rules
 
@@ -661,38 +708,103 @@ pieces of text: the message, the reason, and the fix. A finding is structured da
 | `severity` | `error` or `warning`, after the profile is applied |
 | `elementIds` | The elements involved, most relevant first |
 | `diagramId` | Where to show it, if it belongs to one diagram |
-| `values` | Named values used to fill the message text |
+| `values` | Named values used to fill the message text. They hold `kind` when the message names an item, and trimmed names |
 
-A profile is a list of rule identifiers, each `off`, `warning` or `error`, and each
-optionally marked `block`. By default every rule flags a problem in the problems panel and
-never stops a change. A rule marked `block` refuses any command whose result has a finding
-of that rule that the model before it did not have, and the refusal gives the finding's
-message, reason and fix. The invariants of section 3.4 are separate: they are always
-enforced, whatever the profile says. Release 0 has one built-in profile with the defaults
-below, and it blocks nothing. The defaults follow the textbook's quality
+A profile gives each rule identifier a level, `off`, `warning` or `error`, and a `block`
+mark. A rule missing from a profile runs at its default. By default every rule flags a
+problem in the problems panel and never stops a change. A rule marked `block` would
+refuse any command whose result has a finding of that rule that the model before it did
+not have, and the refusal would give the finding's message, reason and fix. Release 0
+records `block` in the profile but does not enforce it: it has one built-in profile, with
+every rule at the default below and no rule blocking, and `apply` never looks at
+findings. The invariants of section 3.4 are separate: they are always
+enforced, whatever the profile says. The defaults follow the textbook's quality
 checklist (Figure 4-24) and its list of common errors (Figure 4-25). Rules run on the
 whole model after every command. Student models are small, so nothing incremental is needed.
 
 Two project settings change which findings a student sees, and neither changes a rule. A finding
 on a diagram above the project's top diagram is dropped, and the findings can be held
-back until the student asks for them (section 3.7).
+back until the student asks for them (section 3.7). The rules themselves do not filter.
+"Above" means the diagrams on the path from the context diagram down to, but not
+including, the top diagram. A finding is dropped when its `diagramId` is one of them, or
+when it has no diagram and every element it names is shown only on such diagrams.
+
+The findings come back in a fixed order: by the rule's place in the catalogue (DFD-01 to
+DFD-15, DD-01 to DD-03, BAL-01 to BAL-04), then by `diagramId` with none first, then by
+`elementIds`, compared by code unit. The screen may sort them again. The same project
+gives the same findings in the same order in the browser and from the server, whatever
+order the stored maps list their keys in (section 3.6).
+
+Wording that every rule shares:
+
+- Names are trimmed before any check, so a name of only spaces is empty, and the trimmed
+  name goes into `values`.
+- A name in a message is written in double quotes, as the model's refusals write it.
+  The message column of the tables below shows the
+  text with the quote marks the tool writes around each name placeholder. A name that is empty is written "the unnamed {kind}", for example
+  "the unnamed process", with a capital letter at the start of a sentence.
+- `{kind}` is a word from `values.kind`: "process", "external entity", "data store",
+  "data structure", "data element" or "control flow". Where a rule treats structures and
+  data elements as one set of names, a pair of mixed kinds is "data definition".
+- `{item}` writes an item with its kind: `the data store "Orders"`, or "an unnamed data
+  store" when the name is empty.
+
+Each rule's `elementIds`, `diagramId` and `values` (besides `kind`) are:
+
+| Rule | `elementIds` | `diagramId` | `values` |
+| --- | --- | --- | --- |
+| DFD-01 | The item | For a process, the diagram that shows it; for a control flow, its diagram; otherwise none | none |
+| DFD-02 | The two items, ordered by id | None | `name` (the first item's) |
+| DFD-03, 04, 07, 14 | The process | The diagram that shows it | `name` |
+| DFD-05 | The flow | The flow's diagram | `data` |
+| DFD-06 | The flow, then the element | The flow's diagram | `data`, `name` |
+| DFD-08 | The external entity | None | `name` |
+| DFD-09 | The data store | None | `name`, `how` ("written to" or "read from") |
+| DFD-10 | The data store, once however many times it is drawn | The context diagram | `name` |
+| DFD-11, 12 | The diagram | That diagram | `count` |
+| DFD-13 | The item | For a process, the diagram that shows it; otherwise none | `name` |
+| DFD-15 | The process, then the data definition, once per definition | The diagram that shows the process | `name`, `data` |
+| DD-01, 02, 03 | The data definition | None | `name` |
+| BAL-01, 02 | The process, the parent's data definition, then each missing part | The child diagram | `data`, `process`, `missing` |
+| BAL-03 | The process, the child's data definition | The child diagram | `data`, `process`, `how` ("enters" or "leaves") |
+| BAL-04 | The process, the boundary flow, the child's outside end, the parent's outside end | The child diagram | `data`, `how`, `childEnd`, `childEndKind`, `parentEnd`, `parentEndKind` |
 
 ### 5.2 Element and connection rules
 
 | Rule | Severity | Reported when | Message | Why | Fix |
 | --- | --- | --- | --- | --- | --- |
-| DFD-01 | Error | A process, external entity, data store, data definition or control flow has an empty name | "This {kind} has no name." | Nobody can tell what an unnamed item stands for | Give it a name that says what it is |
-| DFD-02 | Error | Two processes, two external entities, two data stores or two data definitions have the same name, ignoring case | "Two {kind}s are both named '{name}'." | The same name must always mean the same thing | Rename one, or delete the duplicate and reuse the first |
-| DFD-03 | Error | A process has at least one data flow out, no data flow in and no control flow in | "'{name}' produces data from nothing." | Every output must be made from data the process receives. The textbook calls this a miracle | Add the flows this process needs as input. If only the passing of time starts it, add a control flow |
-| DFD-04 | Error | A process has at least one data flow in and no data flow out | "'{name}' receives data and produces nothing." | A process exists to turn inputs into outputs. The textbook calls this a black hole | Add the output, or remove the process |
-| DFD-05 | Error | Neither end of a flow is a process, or one end is unattached | "'{data}' does not start or end at a process." | A DFD shows only data that the system's processes handle | Route the flow through a process, or remove it |
-| DFD-06 | Error | A flow's source and target are the same element | "'{data}' flows from '{name}' back to itself." | A flow moves data from one place to another | Attach one end elsewhere |
-| DFD-07 | Error | A process has no flows at all | "'{name}' is not connected to anything." | Every process needs at least one input and one output | Connect it, or remove it |
-| DFD-08 | Error | An external entity has no flows on any diagram | "'{name}' neither sends nor receives data." | An outside party belongs on the diagram only if it exchanges data with the system | Add a flow, or remove it |
-| DFD-09 | Warning | Across the whole model, a data store has flows in but none out, or out but none in | "'{name}' is only written to." or "'{name}' is only read from." | Stored data must come from somewhere and be used somewhere | Add the missing flow on whichever diagram it belongs. If another system keeps this data, show that system as an external entity instead |
-| DFD-13 | Warning | A process, external entity, data store or data definition has an empty description | "'{name}' has no description." | The name says what an item is called and the description says what it is. The textbook asks for one on every item | Write a sentence or two saying what it is or does |
-| DFD-14 | Warning | A process name contains the word "and" | "'{name}' may be doing more than one job." | A process should do one activity, so its name should not need "and" | Split it into two processes, or name it for the one thing it does |
-| DFD-15 | Warning | A process sends out a data definition that it also receives | "'{name}' sends out '{data}' unchanged." | A process changes data, so what leaves it usually has a different name from what entered | Name the output for what the process did to it, such as "Approved Order" |
+| DFD-01 | Error | A process, external entity, data store, data definition or control flow has an empty name | `This {kind} has no name.` | Nobody can tell what an unnamed item stands for | Give it a name that says what it is |
+| DFD-02 | Error | Two processes, two external entities, two data stores or two data definitions have the same name, ignoring case | `Two {kind} items are both named "{name}".` | The same name must always mean the same thing | Rename one, or delete the duplicate and reuse the first |
+| DFD-03 | Error | A process has at least one data flow out, no data flow in and no control flow in | `"{name}" produces data from nothing.` | Every output must be made from data the process receives. The textbook calls this a miracle | Add the flows this process needs as input. If only the passing of time starts it, add a control flow |
+| DFD-04 | Error | A process has at least one data flow in and no data flow out | `"{name}" receives data and produces nothing.` | A process exists to turn inputs into outputs. The textbook calls this a black hole | Add the output, or remove the process |
+| DFD-05 | Error | Neither end of a flow is a process, or one end is unattached | `"{data}" does not start or end at a process.` | A DFD shows only data that the system's processes handle | Route the flow through a process, or remove it |
+| DFD-06 | Error | A flow's source and target are the same element | `"{data}" flows from "{name}" back to itself.` | A flow moves data from one place to another | Attach one end elsewhere |
+| DFD-07 | Error | A process has no flows at all | `"{name}" is not connected to anything.` | Every process needs at least one input and one output | Connect it, or remove it |
+| DFD-08 | Error | An external entity has no flows on any diagram | `"{name}" neither sends nor receives data.` | An outside party belongs on the diagram only if it exchanges data with the system | Add a flow, or remove it |
+| DFD-09 | Warning | Across the whole model, a data store has flows in but none out, or out but none in | `"{name}" is only written to.` or `"{name}" is only read from.` | Stored data must come from somewhere and be used somewhere | Add the missing flow on whichever diagram it belongs. If another system keeps this data, show that system as an external entity instead |
+| DFD-13 | Warning | A process, external entity, data store or data definition has an empty description | `"{name}" has no description.` | The name says what an item is called and the description says what it is. The textbook asks for one on every item | Write a sentence or two saying what it is or does |
+| DFD-14 | Warning | A process name contains the word "and" | `"{name}" may be doing more than one job.` | A process should do one activity, so its name should not need "and" | Split it into two processes, or name it for the one thing it does |
+| DFD-15 | Warning | A process sends out a data definition that it also receives | `"{name}" sends out "{data}" unchanged.` | A process changes data, so what leaves it usually has a different name from what entered | Name the output for what the process did to it, such as "Approved Order" |
+
+Which items and flows each rule counts:
+
+- DFD-01 also covers a control flow, whose `{kind}` is "control flow".
+- DFD-02 skips empty names, which DFD-01 reports, and compares trimmed names ignoring
+  case. Data structures and data elements share one set of names, so they are compared
+  together. It gives one finding for each pair of items with the same name, so three
+  items with one name give three findings. `{kind}` is the shared kind's word, or
+  "data definition" for a structure and a data element.
+- DFD-05 and DFD-06 apply to data flows only. A control flow always ends at a process
+  (section 3.4, invariant 3).
+- DFD-03, DFD-04 and DFD-15 count every data flow that has the process at an end, on any
+  diagram, including a flow whose other end is off the diagram. DFD-03 also counts a
+  control flow in, and DFD-07 counts a flow of either kind. A process whose only flow is a
+  control flow in gets no finding, because DFD-03 needs a data flow out and DFD-07 needs no
+  flow at all.
+- DFD-09 counts every data flow that touches the store, on every diagram.
+- DFD-14 matches "and" as a whole word in any case, so "Handle Order" does not match.
+- DFD-15 compares data definitions by identity, not by contents, and gives one finding
+  for each definition the process both receives and sends.
 
 DFD-07 and DFD-08 are errors because the textbook's checklist lists them as syntax
 rules. DFD-13 is a warning because a missing description is unfinished work, not a
@@ -705,9 +817,16 @@ check that reliably, so it stays with the instructor.
 
 | Rule | Severity | Reported when | Message | Why | Fix |
 | --- | --- | --- | --- | --- | --- |
-| DFD-10 | Error | The context diagram shows a data store | "The context diagram shows the data store '{name}'." | The context diagram shows the system as one process and only what lies outside it | Move the data store to the level 0 diagram. If another system keeps this data, show that system as an external entity |
-| DFD-11 | Warning | A level 0 or lower diagram has fewer than three processes | "This diagram has {count} processes. It should have at least three." | With only one or two processes, the extra diagram adds little | Add the processes that make it up, or remove this diagram and show the detail on its parent |
-| DFD-12 | Warning | A diagram has more than seven processes | "This diagram has {count} processes. It should have no more than seven." | A crowded diagram is hard to read | Combine related processes into one and expand it |
+| DFD-10 | Error | The context diagram shows a data store | `The context diagram shows {item}.` | The context diagram shows the system as one process and only what lies outside it | Move the data store to the level 0 diagram. If another system keeps this data, show that system as an external entity |
+| DFD-11 | Warning | A level 0 or lower diagram has fewer than three processes | `This diagram has {count} processes. It should have at least three.` | With only one or two processes, the extra diagram adds little | Add the processes that make it up, or remove this diagram and show the detail on its parent |
+| DFD-12 | Warning | A diagram has more than seven processes | `This diagram has {count} processes. It should have no more than seven.` | A crowded diagram is hard to read | Combine related processes into one and expand it |
+
+A count of one reads "1 process", and any other count "{count} processes", in the
+message, the reason and the fix. DFD-11 on a child diagram with one process reads "This
+diagram has 1 process. It should have at least three." DFD-10 gives one finding for each
+data store, however many times the context diagram draws it. DFD-11 applies to diagrams
+that are not the context diagram. DFD-12 applies to every diagram. Both count the
+processes the diagram shows, so a process shown off the diagram is not counted.
 
 The limits of three and seven come from the textbook's checklist (Figure 4-24). Its
 prose is looser at the top: it says "no more than seven to nine" (page 149). The tool
@@ -721,9 +840,14 @@ Whether a second process can exist on the context diagram is settled by the mode
 
 | Rule | Severity | Reported when | Message | Why | Fix |
 | --- | --- | --- | --- | --- | --- |
-| DD-01 | Warning | A data structure has no components | "'{name}' has no contents defined." | Without contents, the tool cannot tell whether two flows carry the same data | List what it is made of, or change it to a single data element |
-| DD-02 | Error | A data structure contains itself, directly or through other structures | "'{name}' is defined in terms of itself." | A definition must end in single data elements | Remove the component that leads back |
-| DD-03 | Warning | A data definition is not carried by any flow and is not a component of anything | "'{name}' is defined but never used." | Unused definitions are usually leftovers or mistakes | Use it or delete it |
+| DD-01 | Warning | A data structure has no components | `"{name}" has no contents defined.` | Without contents, the tool cannot tell whether two flows carry the same data | List what it is made of, or change it to a single data element |
+| DD-02 | Error | A data structure contains itself, directly or through other structures | `"{name}" is defined in terms of itself.` | A definition must end in single data elements | Remove the component that leads back |
+| DD-03 | Warning | A data definition is not carried by any flow and is not a component of anything | `"{name}" is defined but never used.` | Unused definitions are usually leftovers or mistakes | Use it or delete it |
+
+DD-02 stops on a cycle of any length. It gives one finding for each structure on a
+cycle, and none for a structure that only leads into one. DD-03 counts a part of any
+structure as used, even a structure that only contains itself. For DD-01, DD-02 and DD-03,
+`{kind}` is "data structure" or "data element".
 
 ### 5.5 Balancing rules
 
@@ -734,6 +858,8 @@ Definitions, for a process P with child diagram C:
 
 - **Inside.** An element is inside P if it is a process whose ancestor is P, or a data
   store whose every occurrence is on C or on diagrams below C.
+- **Parent flows.** The data flows that touch P on the diagram that shows P, and no
+  others. A flow from P back to P crosses no edge and is ignored here (DFD-06 reports it).
 - **Boundary flow.** A flow on C with exactly one end inside P. The unattached end of
   an inherited flow counts as inside P, so a newly expanded process starts balanced.
   An off-diagram end is outside P.
@@ -744,7 +870,9 @@ Definitions, for a process P with child diagram C:
 - **Contents.** The contents of a data element are itself. The contents of a data
   structure are the union of the contents of its components, whatever their `occurs`
   value. A structure with no components counts as a single item and triggers DD-01.
-  The calculation must stop safely when a structure contains itself (DD-02).
+  The calculation must stop safely when a structure contains itself (DD-02): a component
+  that leads back to a structure already being expanded adds nothing, and a structure left
+  with nothing at all counts as a single item.
 
 P and C balance when the contents of the parent inputs equal the contents of the child
 inputs, and the same holds for outputs.
@@ -758,16 +886,26 @@ is an error, and data added on the child diagram is only a warning.
 
 | Rule | Severity | Reported when | Message | Why | Fix |
 | --- | --- | --- | --- | --- | --- |
-| BAL-01 | Error | Some contents of the parent inputs are missing from the child inputs | "'{data}' enters '{process}' on the parent diagram but does not fully enter this diagram. Missing: {missing}." | A child diagram is a closer look at one process, so the same data must cross its edge | Add a flow carrying the missing data, or remove it from the parent |
-| BAL-02 | Error | Some contents of the parent outputs are missing from the child outputs | "'{data}' leaves '{process}' on the parent diagram but does not fully leave this diagram. Missing: {missing}." | Same as BAL-01 | Same as BAL-01, for outputs |
-| BAL-03 | Warning | Some contents of the child inputs or outputs are not in the parent's | "'{data}' crosses the edge of this diagram but not '{process}' on the parent diagram." | A child diagram adds detail, so it may show flows its parent leaves out. But data that enters or leaves the process usually belongs on the parent too | If the parent should show this data, add the flow there or define it as part of a parent flow. If it is detail the parent leaves out, no change is needed |
-| BAL-04 | Warning | At least one parent flow carries contents that overlap a boundary flow's, and none of those parent flows has the same outside element (external entity, data store or off-diagram process) as the boundary flow | "'{data}' comes from '{childEnd}' here but from '{parentEnd}' on the parent diagram." | The same data should come from, or go to, the same place at every level | Attach the flow to the same outside element |
+| BAL-01 | Error | Some contents of the parent inputs are missing from the child inputs | `"{data}" enters "{process}" on the parent diagram but does not fully enter this diagram. Missing: {missing}.` | A child diagram is a closer look at one process, so the same data must cross its edge | Add a flow carrying the missing data, or remove it from the parent |
+| BAL-02 | Error | Some contents of the parent outputs are missing from the child outputs | `"{data}" leaves "{process}" on the parent diagram but does not fully leave this diagram. Missing: {missing}.` | Same as BAL-01 | Add a flow carrying the missing data out of this diagram, or remove it from the parent |
+| BAL-03 | Warning | Some contents of the child inputs or outputs are not in the parent's | `"{data}" {how} this diagram but not "{process}" on the parent diagram.` | A child diagram adds detail, so it may show flows its parent leaves out. But data that enters or leaves the process usually belongs on the parent too | If the parent should show this data, add the flow there or define it as part of a parent flow. If it is detail the parent leaves out, no change is needed |
+| BAL-04 | Warning | At least one parent flow carries contents that overlap a boundary flow's, and none of those parent flows has the same outside element (external entity, data store or off-diagram process) as the boundary flow | `"{data}" {how} "{childEnd}" here but {how} "{parentEnd}" on the parent diagram.` | The same data should come from, or go to, the same place at every level | Attach the flow to the same outside element |
 
 Findings name the top-level data definition the student drew, and list the missing
 parts under it. A missing part is named by the largest component that is wholly
-missing, not by its individual data elements. Each rule produces one finding per data
-definition per direction (in or out). Findings are attached to the child diagram and to
-process P.
+missing, not by its individual data elements. `{missing}` lists the missing parts in
+composition order, each in double quotes, joined by ", ". When the whole definition is
+missing, it names the definition itself. BAL-01 to BAL-03 produce one finding per data
+definition per direction (in or out). BAL-04 produces one finding per boundary flow.
+Findings are attached to the child diagram and to process P.
+
+BAL-03's `{how}` is "enters" for a child input and "leaves" for a child output. BAL-04
+compares a flow only with parent flows of the same direction: an input boundary flow with
+the parent's inputs, an output with its outputs. `{how}` is "comes from" for an input and
+"goes to" for an output, and `{childEnd}` and `{parentEnd}` are the outside ends. The
+parent end comes from the overlapping parent flow with the smallest id. A parent flow
+whose other end is unattached is skipped. An unnamed end reads with its own kind, for
+example "the unnamed external entity".
 
 Known limits, accepted for Release 0:
 
@@ -902,10 +1040,9 @@ Class List", and data stores D1 "Courses" and D2 "Enrollments":
 | D2 | 3 | Enrollment Record |
 | 3 | Registrar | Class List |
 
-The unchanged model produces no findings.
-
 | Variant | Change | Expected findings |
 | --- | --- | --- |
+| C0 | None | None |
 | C1 | Add a flow from Student to Registrar on the context diagram, carrying "Course Details" | DFD-05 |
 | C2 | Add a flow from D1 to D2 on level 0, carrying "Course Record" | DFD-05 |
 | C3 | Remove every flow into process 3 | DFD-03 on process 3. DFD-09 on D2 ("only written to") |
@@ -914,9 +1051,9 @@ The unchanged model produces no findings.
 | C6 | Rename D2 to "courses" | DFD-02 |
 | C7 | Add a process named "Archive Enrollments" with no flows | DFD-07 |
 | C8 | Add an external entity "Bursar" to level 0 with no flows | DFD-08 |
-| C9 | Place D1 on the context diagram | DFD-10. Two BAL-03 findings for "Course Record" on level 0, one in and one out, because D1 now counts as outside process 0 |
-| C10 | Expand process 1 and add a single child process named "Check Prerequisites" with no flows | DFD-11. DFD-07 on the new process. Four DFD-05 findings, one for each inherited flow not yet attached. No balancing finding |
-| C11 | Define "Course Record" as containing "Course Section", and "Course Section" as containing "Course Record" | DD-02 on both |
+| C9 | Place D1 on the context diagram | DFD-10. Two BAL-03 findings for "Course Record" on level 0, one that it enters the diagram and one that it leaves, because D1 now counts as outside process 0 |
+| C10 | Expand process 1 and add a single child process named "Check Prerequisites" with no flows | DFD-11 ("This diagram has 1 process. It should have at least three."). DFD-07 on the new process. Four DFD-05 findings, one for each inherited flow not yet attached. No balancing finding |
+| C11 | Add "Course Section" to the parts of "Course Record", and define "Course Section" as containing "Course Record" | DD-02 on both |
 | C12 | Clear the description of process 2 | DFD-13 |
 | C13 | Rename process 3 to "Produce and Send Class List" | DFD-14 |
 | C14 | Change the flow from process 2 to D1 to carry "Course Details" | DFD-15 on process 2 |
@@ -1888,6 +2025,19 @@ one component runs in Vitest's browser mode, and a check on the model or the rul
 as a plain unit test. A full Playwright test is kept for a path a student follows through
 the app. Playwright runs no more workers than the machine has processor cores, and the
 suite is split across CI jobs once it grows.
+
+`apps/web`'s tests all run in Vitest's browser mode, in Chromium's headless shell, with
+one browser and one test file at a time, so `npm test` needs that browser installed once
+per machine (`npx playwright install --only-shell chromium` in `apps/web`). Components
+render with `react-dom/client` and Vitest's locators, with no testing library. The
+Playwright tests are `npm run test:browser`: they run against `vite preview` over a build,
+with one worker locally and two in CI. The web app's choices that are not obvious from the
+code: elkjs loads with a dynamic `import()` into its own chunk the first time a student
+presses Tidy, so its 1.5 MB is not in the first page load, and a web worker is not used
+because a student's diagram has tens of symbols; and the three typefaces of the Drafting
+Paper style (Source Serif 4, Source Sans 3 and IBM Plex Mono, all under the SIL Open Font
+License 1.1) are bundled from the `@fontsource` packages, so the app loads no font from
+another site.
 
 The `model` and `rules` packages must have no dependency on React, the browser or the
 server.
