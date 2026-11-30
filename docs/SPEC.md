@@ -38,7 +38,7 @@ this document wins. Section 14 lists the points still open.
 | Data model | The entity relationship diagram, its dictionary entries and the CRUD matrix, checked against the process model, in the first release | See section 9. Not built in Release 0 |
 | Design diagrams | The physical DFD, structure chart, program specification and physical data model of chapters 9 and 10, in the second release | See section 11. Not built in Release 0 |
 | Other chapters | Checked forms for chapters 1, 3, 6 and 11. The interface structure diagram for chapter 8. A project binder for everything else. All of it exports to PDF, in the second release | See section 10. Not built in Release 0 |
-| Saving | Every change is saved to the server as it is made, in the student's own account. A project can also be exported to a file and imported again | See section 3.9. Release 0 has a database and saves each accepted command (section 2). The project list, named checkpoints, copying, renaming, deleting, export, import and diagram images come in Release 1. The data dictionary's CSV export comes in Release 2 |
+| Saving | Every change is saved to the server as it is made, in the student's own account. A project can also be exported to a file and imported again | See section 3.9. Release 0 has a database and saves each accepted command (section 2). The project list, named checkpoints, copying, renaming, deleting, export, import and diagram images come in Release 1. The data dictionary's CSV export comes in Release 2. The browser sends one numbered command per request, and the server stores each in order. Three tables hold a project, its command log and its snapshots (section 3.6). The server makes each editing-session id and holds a lease of 60 seconds on it, so one tab edits at a time. Undo and redo are rebuilt from the log on each use, and reach only the current editing session. Each account has a save limit of 60 requests at once and then 20 a second, kept in the server's memory. A command body is at most 256 KB and a stored document at most 5 MB. The save contract is in section 3.9 |
 | Instructors' AI agents | A Model Context Protocol (MCP) server lets an instructor's own AI agent build scenarios and starter cases, using a personal API key | See section 7.1. Built in Release 1 |
 | Grading | None. Grading happens in Canvas. The Canvas launch only signs a person in and opens their work. Assignment and Grade Services, Deep Linking and LTI Advantage certification are in no plan. The course dashboard reads the class list from Canvas's roster service (LTI Names and Role Provisioning Services, NRPS) | Students hand in the exported PDF through Canvas (section 3.9), and may attach their project file too. The instructor grades in Canvas. A course dashboard of student behavior, without grades, is a Release 2 candidate. It fetches the class list from the roster service each time the instructor opens it, and does not copy or keep it |
 | Course settings | One small settings record per Canvas course. The launch says which course and whether the person is an instructor. An instructor sets one AI assistance level (0 to 2) and one rule profile for the course, and every student launched from it gets them. Nothing about assignments is stored | See section 7 item 4. Not built in Release 0, except that an account may record the course it launched from |
@@ -46,7 +46,7 @@ this document wins. Section 14 lists the points still open.
 | Stack | TypeScript everywhere | One shared package holds the model and rules and runs in both browser and server |
 | Server framework | Fastify (MIT), with Zod for request checking | See section 12 |
 | Canvas launch | Our own thin layer for the Learning Tools Interoperability (LTI) 1.3 launch, built on `jose` (MIT), not on ltijs. The launch is critical, so it sits inside our own tests and security review. ltijs has one maintainer and brings its own Express app and database layer | The launch uses three routes, `/lti/login`, `/lti/launch` and `/lti/jwks`, whose names stay fixed because each Canvas developer key holds them. A deployment has one platform registration, read from seven settings set all together or not at all: `LTI_ISSUER`, `LTI_CLIENT_ID`, `LTI_DEPLOYMENT_ID`, `LTI_AUTH_URL`, `LTI_KEYS_URL`, `LTI_FRAME_ORIGINS` and `LTI_TOOL_KEY`. With none set the `/lti` routes do not exist, and with only some the server will not start. The login stores its state as a SHA-256 hash for 10 minutes, bound to a cookie, and a launch consumes it once with its nonce. The launch's `Origin` must be the origin of `LTI_AUTH_URL` or one of `LTI_FRAME_ORIGINS`, never the app's own, because a real Canvas posts from the school's host (section 14.1). The token is then checked in this order: algorithm (RS256 only) and signature against the platform's key set, issuer, audience, expiry and issue time, nonce, deployment, message type, version, target link, subject, resource link and course. A launch with no course is refused. A launch never links to a password account: its sign-in method is (`lti`, the token's `iss`, its `sub`). Each launch writes the course to the `courses` table and the person's role, `student` or `instructor`, to `course_members`, refreshed every launch; nothing acts on the role yet. A launch ends any session the browser sent, makes a new one, and redirects to `/?course=<course ID>`, the course's ID in Diagramble. Every refusal shows the same one-sentence page and the server's log names the reason; a key set that cannot be fetched is an outage, not a refusal of the person, so the launch answers 503 with the same page and the log names `keyset_unavailable`. The tool's RSA private key is `LTI_TOOL_KEY`, and `/lti/jwks` publishes its public key. See section 12 |
-| Database access | Kysely (MIT) behind a small project-store interface of our own (load, save, append to the log) | A project is stored as one JSON document, and its command log as rows of a separate table (section 3.6). The same code can run on PostgreSQL on the server and on SQLite in a possible desktop app later (section 14.1). See section 12 |
+| Database access | Kysely (MIT), through the plain functions of `apps/server/src/projects/store.ts`, each of which takes a Kysely handle (a transaction is one too) | A project is stored as one JSON document, and its command log as rows of separate tables (section 3.6). A project-store interface waits for a possible desktop app, which could run the same code on SQLite in place of PostgreSQL (section 14.1). See section 12 |
 | AI models and agents | The Vercel AI SDK, package `ai` (Apache-2.0), for student-facing AI including agents (its tool-loop agent). Rule 1: use provider packages such as `@ai-sdk/anthropic` with the institution's own key, never bare model-name strings, which route through Vercel's hosted gateway. Rule 2: our server still builds the tool list for each request from the assistance level (section 7 item 4), and no AI model offered to a student can change the model (section 7 item 5). Rule 3: we log every step (section 7 item 7). The institution supplies and protects the provider key, and chooses a provider whose terms fit its data rules; Diagramble does not vet providers | See sections 7 and 12. No AI feature is built in Release 0 |
 | Deployment | One Docker image for the app, and a Docker Compose file that adds PostgreSQL | The image runs the server's TypeScript source on Node's type stripping and serves the web files behind the sign-in; the server migrates the database when it starts. The deployment's own reverse proxy ends the TLS connection, and only that proxy may reach the app's port, because the app trusts the proxy's `X-Forwarded-For` hop for the address that sign-in limits count. The settings are environment variables: `DATABASE_URL`, `APP_ORIGIN` (the app's exact origin, https except on `localhost`, from which the `Origin` check, the cookie's `Secure` attribute and the `Strict-Transport-Security` header come, never from the request), `PORT`, `TRUST_PROXY_HOPS` and `STATIC_DIR`. See section 12 |
 | Sign-in | A password, and the Canvas launch, from Release 0. A password works only for an account the administrator makes; nobody signs up with one. Until the administrator interface exists, a command run on the server makes these accounts. In Release 2, three more ways: OpenID Connect (OIDC), for school Google or Microsoft accounts; LDAP directories; and email magic links limited to an allow list of addresses or to allowed domains. The administrator sets up each one in the administrator interface. An account is kept separate from the ways of signing in to it, so that a way can be added without changing accounts. Each account stores one login, which names its export files (section 3.9) | A password sign-in lets a deployment collect feedback from people outside Canvas, such as faculty reviewing a preview, and it is the kind of sign-in the break-glass password uses ("Administration"). Accounts, sign-in methods and sessions are three tables. A method is keyed by its kind, issuer and subject, so a password is (`password`, empty, the username) and a Canvas launch (`lti`, the platform, the user). Passwords are stored as scrypt hashes (N = 2^15, r = 8, p = 3) in a string that names its own settings, so they can be raised later. Each attempt is counted before the password is checked, per username and per address, with one IPv6 /64 counting as one address, over a fixed 15-minute window. A username's replies slow from its 4th failure, by a second for each failure past 3 and at most 5, and after 10 failures it is refused until the window ends. An address slows from its 20th failure and is refused after 50, which leaves room for a computer lab behind one address. A success clears the username's count. The counts are kept in the server's memory, because a deployment runs one server process. Every failed sign-in gets the same sentence, so the reply never tells whether a username exists. A session is a cookie holding a random token. The database keeps only the token's SHA-256 hash, so a copy of the database opens no session. A session ends 24 hours after sign-in, whatever the person does, and every sign-in makes a new one. The cookie is `__Host-diagramble-session`, `Secure`, `HttpOnly` and `Path=/`, with no `Domain`. A password session's cookie is `SameSite=Lax`. A launch session's cookie, under the same name, is `SameSite=None; Partitioned`, so it travels inside Canvas's frame but only in Canvas's own partition. A launch clears an older unpartitioned cookie of the same name, a password sign-in clears a partitioned one, and sign-out clears both, so a browser never sends two. The server command `account` makes a password account, sets its password, and disables or enables it; it generates a password and prints it once, or reads one of 15 to 128 characters from standard input. Administrators always need a second factor ("Administration"). For everyone else, the administrator decides for each way of signing in whether it needs a second factor, a passkey or an authenticator app. By default passwords, LDAP and magic links need one, once second factors exist in Release 1, because a password or an email account alone is weak, and OIDC does not, because the school's own provider enforces its own. The Canvas launch needs none from Diagramble, because Canvas sign-in usually requires one already |
@@ -249,20 +249,44 @@ Section 7 depends on this form being stable and documented.
   JSON Schema cannot say that a map key equals its record's `id`; the model's invariant
   check enforces that.
 
-The command log is kept on the server, apart from the document:
+The command log is kept on the server, apart from the document, in three tables:
 
-- The database holds each project as one JSON document in this storage form. Loading a
-  project is one read, and saving it is one write.
-- Every accepted command is a row of a separate command-log table, keyed by project and
-  kept in order. A row holds the command, its `origin` (section 3.2), its resulting
-  changes in JSON Patch form (RFC 6902), and the inverse patch that undoes them. The
-  course dashboard's analytics read this table.
+- `projects` holds one row for each project: its `id`, the owner account, the course
+  (`null` for a password account's own project), the document as `jsonb`, `version`,
+  the editing lease (section 3.9), and the created and last-saved times. Its key is the
+  `id`, and the owner and course together are unique with `null` counted as equal, so an
+  account has one project for each course and one with no course. `version` is the
+  `seq` of the project's last log row, and 0 when it has none. Loading a project is one
+  read, and saving it is one write.
+- `project_commands` is the command log. Its key is the project and `seq`, which counts
+  from 1 with no gap. Every accepted command is a row of it. A row holds the editing
+  session that saved it (section 3.9), the command as the model logs it (`undo` and
+  `redo` keep no arguments), its `origin` (section 3.2), its resulting changes in JSON
+  Patch form (RFC 6902), the inverse patch that undoes them, and the time. The `origin`
+  is `student`, `starter` or `ai`, and the server sets it from who sent the command,
+  never from the request. Every command from the browser is `student`, an instructor's
+  own edits included. The course dashboard's analytics read this table.
+- `project_snapshots` holds a copy of the project's document. Its key is the project and
+  `seq`. A snapshot is stored at `seq` 0, the empty document, when the project is made,
+  and after every 200th command.
+
+Deleting an account or a course deletes the projects under it, and deleting a project
+deletes its log and snapshots.
+
 - `undo` applies the inverse of the session's last entry and `redo` applies its patch
-  again. Each is logged as a row of its own, with the patch it applied.
-- Every few hundred commands, the server also stores a snapshot of the project's
-  document. Any earlier state is rebuilt by applying the stored patches from the nearest
+  again. Each is logged as a row of its own, with the patch it applied. The server rebuilds
+  the editing session's undo and redo stacks from the log on each undo or redo. It reads
+  the session's rows that come after the last row of any other session, because once
+  another session has changed the document, an older patch no longer fits it. It reads at
+  most the last 1000 of them, so the walk is bounded, and an edit further back cannot be
+  undone. It walks them in `seq` order: a command is pushed on the undo stack and clears
+  the redo stack, an `undo` moves the top of the undo stack to the redo stack, and a
+  `redo` moves it back.
+- Any earlier state is rebuilt by applying the stored patches from the nearest
   snapshot before it, never by running the commands again, so a later change to a
   command's behavior never changes an old project.
+- A stored document is at most 5 MB, measured as UTF-8 JSON. A command that would make it
+  larger is refused and nothing is stored (section 3.9).
 - The log and the snapshots fall under the retention policy (section 1, "Data
   retention"). When retention deletes old commands, the state at the cut point is kept
   as a snapshot, so the project stays whole.
@@ -328,15 +352,85 @@ table of costs, a structure chart to criticize, a set of tables to size.
 
 **Work is saved as the student goes.** Each project belongs to one student's account and
 is kept on the server. Every command the server accepts (section 4) is saved before the
-next one is applied. There is no Save button. The top bar shows when the project was last
-saved.
+server applies the next one. The order is kept on the server: the browser applies a
+command to its own copy at once and queues it, and the queue sends one command at a time,
+so the student never waits for a save. There is no Save button. The top bar shows when the
+project was last saved.
 
 - If the connection drops, the browser keeps the commands in order and sends them when
   the connection returns. Until then the top bar says the latest changes are not saved
-  yet. Closing the page while changes are waiting asks the student first.
+  yet. Closing the page while changes are waiting asks the student first. The queue lives
+  in memory only and nothing is written to browser storage.
 - Undo and redo are commands like any other, so they are saved the same way. They reach
   only the current editing session. After a reload or a takeover, earlier edits cannot be
   undone.
+
+**The save contract.** The routes are JSON under `/api/`, so they never meet the static
+files or the fixed `/lti/*` routes. The sign-in guard answers 401 to a signed-out request
+and 403 to a POST from another origin (section 1, "Host names"). The browser's types in
+`apps/web/src/saving/api.ts` repeat the server's request schemas by hand, because the web
+app and the server never import each other.
+
+- `POST /api/projects/open` takes `{ "courseId": "<id>" }`, with `null` for a password
+  account's own project. It replies `200` with `projectId`, `editSessionId`, `editing`,
+  `version`, `savedAt` and `document` (the storage form of section 3.6). `version` is the
+  `seq` of the last stored command, 0 for a project that has none. A course that does not
+  exist, a course the account is not a member of, and a malformed id all give the same
+  `404 { "code": "notFound" }`. The server makes the project on the first open and runs
+  `createProject` itself as `seq` 1, with server-made ids, the name `""` and the origin
+  `student`. A password account has one project of its own, with no course; a project
+  made from a launch has its course. `editing` is true when this open claimed the lease
+  and false when another tab holds it, and then the tab is read-only.
+- `POST /api/projects/:projectId/commands` takes `{ "editSessionId", "seq", "command":
+  { "type", "args" } }`. `seq` is the number the command will have: `version + 1` for the
+  first queued command, counting up with no gap. The server checks the arguments only by
+  running the command through the model, with every invariant (section 4.1), so the
+  model's refusal codes `invalid`, `idInUse` and `refused` are the server's. The server
+  refuses a command that holds a NUL character or half of a surrogate pair, in a value or
+  a key, because the database cannot store it.
+- `POST /api/projects/:projectId/editing` takes `{ "editSessionId", "action" }`, with the
+  action `heartbeat`, `takeOver` or `release`. The next paragraph, "The editing lease",
+  describes them.
+
+| Reply to a save | When | The browser |
+| --- | --- | --- |
+| `200 { "seq", "savedAt" }` | Stored. It is also the reply to a resend of an already-stored `seq` from the same editing session with an equal command, with the original `savedAt`, even after another tab took over, since that command was saved. The model's log form is compared, so an `undo` or `redo` matches whatever arguments it carried | Drops it from the queue and sends the next |
+| `409 notEditing` | This editing session does not hold the lease | Turns read-only and drops the queue |
+| `409 outOfOrder` with `expected` | `seq` is neither `version + 1` nor a resend as above | Stops; the app reloads the saved project |
+| `422 idInUse` with `ids` | A new item's id is already in the saved document | Rewrites the ids and sends the same `seq` again |
+| `422 invalid` or `refused` | The browser and the server disagree about the document, or the command holds text that cannot be stored | Stops; the app reloads the saved project |
+| `400 invalid` | The request is not in the form the route expects | Stops; the app reloads the saved project |
+| `404 notFound` | An unknown project, or another account's, which answer alike | Stops |
+| `413 tooLarge` | The body is over 256 KB, or the document would pass 5 MB. The open and editing routes read at most 4 KB and answer 413 above it | Stops and says so |
+| `429 tooMany` with `Retry-After` | The account has spent its save limit | Holds, and sends again as for a 5xx |
+| `401` | The session ended (it lasts 24 hours) | Holds the queue and says to sign in again |
+| `500 serverError`, or a network error | A fixed sentence is sent, never the internal error, which the server logs | Holds, and sends the same body again |
+
+Each refusal from these routes holds a `code` and a plain `message` with no names in it.
+A resent request is the same request, so a resend after a lost reply is
+answered as saved and never makes a duplicate element: `seq` makes it safe. The save
+limit is a token bucket for each account, a burst of 60 requests and then 20 a second,
+shared by the commands and editing routes, so a class replaying a queue after the network
+returns is never refused while one account cannot flood the database. It is kept in the
+server's memory. A save is one transaction: it locks the project row, so a takeover and a
+save never interleave; checks the lease and the `seq`; applies the command; refuses a
+document over 5 MB; inserts the log row and, at every 200th `seq`, a snapshot; and writes
+the document, `version`, the last-saved time and the renewed lease. A refused command
+writes nothing, not even a renewed lease.
+
+**The save queue.** The browser's queue (`apps/web/src/saving/`, with no React and no
+Node-only API) numbers each command and sends one at a time, and sends the next only once
+the server has answered the one before. It reports `{ state, pending, savedAt, dropped }`
+to whoever subscribes. The state is `saved`, `saving`, `offline`, `signedOut`,
+`readOnly`, `outOfSync`, `notFound` or `tooLarge`. On a network error, a 5xx or a 429 it
+sends the same body again after 1 second, doubling to at most 30 seconds, and at once when
+the browser reports it is online. On a 401 it holds the queue until the student has signed
+in again. A session that ends after 24 hours can therefore end mid-work, and the waiting
+changes then need a fresh sign-in. After `idInUse`, the queue replaces every string value
+equal to a clashing id, in that command's `args` and in every later queued command, with a
+new id from the maker the app gives it (section 3.2), and reports the map `{ old: new }`
+of the ids it actually replaced to its owner. A refusal naming no id the command holds
+stops the queue as out of sync, since a resend would only be refused again.
 
 **Only one tab edits a project at a time.** Every other tab showing the same project is
 read-only and says so plainly. A read-only tab offers a way to take over editing, which
@@ -344,6 +438,38 @@ makes the tab that was editing read-only. An instructor's MCP
 agent (section 7.1) counts as an editor too: while it edits one of the instructor's
 projects, every tab the instructor has open on that project is read-only and says that
 the agent is working. Students' projects are never open to an agent.
+
+**The editing lease.** The lease is two columns of the project row, the editing-session
+id and its expiry, and it lasts 60 seconds. The server makes an editing-session id in
+each open and each takeover, and nothing else makes one.
+
+- An open claims the lease only when nobody holds a live one, that is, when none is set or
+  it has expired. A takeover claims it over any holder, and always makes a new id, so undo
+  and redo can never reach an edit made before the takeover, even in a tab that takes
+  back a project it gave up. It replies `200 { "editing": true, "editSessionId",
+  "version", "savedAt", "document" }`, reading the saved project in the same transaction
+  as the claim, so the tab loads exactly what the lease now covers.
+- A session saves, heartbeats and releases only when its id is the one on the lease, live
+  or lapsed. A tab whose lease lapsed while it slept keeps editing until another session
+  claims the project. A stored command renews the lease. A save from any other session is
+  refused `notEditing`, and no save, heartbeat or release ever claims a lease.
+- A heartbeat replies `200 { "editing", "version" }`. It renews the lease when the session
+  holds it, and otherwise answers `editing: false` and changes nothing. `release` replies
+  `204`, and frees the lease only when the session holds it. An unknown, foreign or
+  malformed project is the same 404 for each action.
+- The editing tab sends a heartbeat every 20 seconds while it is visible, and at once when
+  it becomes visible again. It sends none while its queue cannot send, as when it is out
+  of sync or signed out. It sends a release on `pagehide`, with `fetch` set to `keepalive`.
+  A tab restored from the browser's back and forward cache has given up its lease, so it is
+  read-only until it takes over. When no save crossed a heartbeat and its reply gives a
+  version other than the one this tab last saved, the project changed elsewhere and the
+  queue turns out of sync.
+- A tab learns it lost editing from a heartbeat answered `editing: false` or a save
+  refused `notEditing`. It drops the commands still waiting, turns read-only, and says how
+  many changes made in it were not saved because another tab took over. The takeover
+  button's confirmation says the other tab's unsaved changes will be lost.
+- A read-only tab shows the project as it was when it opened, and does not follow the
+  editor's changes. It says its view may be out of date. A takeover loads the saved project.
 
 **A student has many projects.** A project list shows each project's name and when it was
 last changed. From it the student can open a project, start a new one (empty, or from a
@@ -1729,7 +1855,7 @@ for each month.
 | Database, when the server needs one | PostgreSQL | PostgreSQL License |
 | Server framework | Fastify | MIT |
 | Canvas launch | Our own layer on `jose` | MIT |
-| Database access | Kysely, behind our own project-store interface | MIT |
+| Database access | Kysely, through the project store's plain functions | MIT |
 | AI models and agents | Vercel AI SDK (`ai`) plus provider packages | Apache-2.0 |
 | Deployment | Docker image, and Docker Compose with PostgreSQL | Not applicable |
 | Linking the packages and apps | npm workspaces | Part of npm |
@@ -1755,7 +1881,7 @@ Node types. And `scripts/check-boundaries.mjs`, run by `npm run lint`, lets them
 only their own files and the packages their own `package.json` lists, because npm puts
 every workspace's packages at the root, where any workspace's imports find them.
 
-The code in `apps/server` reaches project data only through the project-store interface, and accounts, sign-in methods and sessions only through the account store, `apps/server/src/accounts/store.ts`. Migrations are files in `apps/server/src/migrations/`, run in name order; a later epic adds a file and never edits one already on `main`.
+The code in `apps/server` reaches project data only through the project store, `apps/server/src/projects/store.ts`, and accounts, sign-in methods and sessions only through the account store, `apps/server/src/accounts/store.ts`. Migrations are files in `apps/server/src/migrations/`, run in name order; a later epic adds a file and never edits one already on `main`.
 
 Browser tests cost the most processor time and memory, so they are kept few. A check on
 one component runs in Vitest's browser mode, and a check on the model or the rules runs
