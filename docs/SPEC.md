@@ -236,7 +236,9 @@ Where the screens draw and place things, none of which is stored in the model:
 - **Tidy.** The canvas's "Tidy this diagram" button runs elkjs's layered layout once, on
   request. It sends one `moveOccurrence` for each symbol that moves, so each move is its own
   undo step. Symbols keep their size, the diagram's top-left corner stays where it was, and
-  routes and elements do not change.
+  routes and elements do not change. Every move is checked against the model before any is
+  sent, so Tidy moves all the symbols or none. If the diagram changes while the layout is
+  loading, Tidy moves nothing and asks the student to press it again.
 - **Free ends.** `expandProcess` makes routes with no points, so the canvas works out the
   spot and writes nothing. An off-diagram end is a note, "To Process n" or "From Process n",
   and an unattached end is a dot. Both go outside the box that holds the diagram's symbols,
