@@ -6,7 +6,7 @@
 /** How long the keys must be quiet before a keyboard move is committed. */
 export const SETTLE_MS = 500;
 
-export type Settler = {
+type Settler = {
   /** Notes that this symbol moved; the commit waits until the keys are quiet. */
   touch: (id: string) => void;
   /** Commits every move noted so far, at once. */

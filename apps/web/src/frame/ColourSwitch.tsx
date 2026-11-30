@@ -1,23 +1,24 @@
-import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import { setColourMode, useColourMode, type ColourMode } from "../theme/colourMode.ts";
+import { Radio, RadioGroup } from "react-aria-components";
+import { setColourMode, useColourMode } from "../theme/colourMode.ts";
 
-/** Light or dark; the system's mode is selected until the student picks one. */
+/**
+ * Light or dark; the system's mode is checked until the student picks one. A radio group,
+ * so Tab lands on the checked mode and the arrow keys change it.
+ */
 export function ColourSwitch() {
   const mode = useColourMode();
   return (
-    <ToggleButtonGroup
+    <RadioGroup
       className="switch switch-small"
       aria-label="Colour mode"
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[mode]}
-      onSelectionChange={(keys) => {
-        const [next] = keys;
-        if (next === "light" || next === "dark") setColourMode(next satisfies ColourMode);
+      orientation="horizontal"
+      value={mode}
+      onChange={(next) => {
+        if (next === "light" || next === "dark") setColourMode(next);
       }}
     >
-      <ToggleButton id="light" className="switch-option">Light</ToggleButton>
-      <ToggleButton id="dark" className="switch-option">Dark</ToggleButton>
-    </ToggleButtonGroup>
+      <Radio value="light" className="switch-option">Light</Radio>
+      <Radio value="dark" className="switch-option">Dark</Radio>
+    </RadioGroup>
   );
 }

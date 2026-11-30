@@ -6,7 +6,7 @@ import { page, userEvent, type Locator } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 import { CanvasTools } from "./CanvasTools.tsx";
-import { shop, type Shop } from "./fixture.ts";
+import { shop, type Shop } from "./test-fixture.ts";
 
 function Harness({ store, diagramId }: { store: Store; diagramId: string }) {
   const doc = useSyncExternalStore(store.subscribe, () => store.getSession().doc);
@@ -91,16 +91,57 @@ function drag(from: Locator, to: Locator) {
   mouse("mouseup", document.elementFromPoint(end.x, end.y) ?? document.body, end);
 }
 
-// BRIEFS section 3: the six tools, one chosen at a time.
-test("the strip shows the six tools with Select chosen, and the Tidy button", async () => {
+// BRIEFS section 3: the tools, one chosen at a time, with Move as the single-pointer way
+// to move a symbol (WCAG 2.5.7).
+test("the strip shows the seven tools with Select chosen, and the Tidy button", async () => {
   await show();
   const tools = page.getByRole("radiogroup", { name: "Tools" });
   await expect.element(tools).toBeVisible();
-  for (const name of ["Select", "Process", "Data store", "External entity", "Data flow", "Control flow"]) {
+  for (const name of ["Select", "Move", "Process", "Data store", "External entity", "Data flow", "Control flow"]) {
     await expect.element(tools.getByRole("radio", { name, exact: true })).toBeVisible();
   }
   await expect.element(tools.getByRole("radio", { name: "Select" })).toBeChecked();
   await expect.element(page.getByRole("button", { name: "Tidy this diagram" })).toBeVisible();
+});
+
+// WCAG 2.5.7: a symbol moves with two clicks and no drag, as one moveOccurrence (SPEC.md 4.1).
+describe("moving with the Move tool", () => {
+  test("a click on a symbol, then a click on the canvas, moves it there in one command", async () => {
+    await show();
+    const before = undoDepth();
+    await choose("Move");
+    await page.getByRole("group", { name: "Data store D1 Visits" }).click();
+    await expect.element(status()).toHaveTextContent("Click where Data store D1 Visits goes. Escape cancels.");
+    expect(undoDepth()).toBe(before);
+    const clicked = await clickEmptyCanvas();
+    expect(undoDepth()).toBe(before + 1);
+    expect(world.store.getSession().undo.at(-1)?.command.type).toBe("moveOccurrence");
+    const at = centre(host.querySelector('[data-id="visits-o"]') as Element);
+    expect(Math.abs(at.x - clicked.x)).toBeLessThan(3);
+    expect(Math.abs(at.y - clicked.y)).toBeLessThan(3);
+    expect(occurrencesOn(doc(), world.level0).find((o) => o.id === "visits-o")).toMatchObject({ width: 200, height: 56 });
+    await expect.element(status()).toHaveTextContent("Moved Data store D1 Visits.");
+    await expect.element(page.getByRole("radio", { name: "Select" })).toBeChecked();
+  });
+
+  test("Escape puts the symbol down where it was and moves nothing", async () => {
+    await show();
+    const before = undoDepth();
+    await choose("Move");
+    await page.getByRole("group", { name: "Data store D1 Visits" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(status()).toHaveTextContent("Move cancelled; nothing moved.");
+    await expect.element(page.getByRole("radio", { name: "Select" })).toBeChecked();
+    await clickEmptyCanvas();
+    expect(undoDepth()).toBe(before);
+  });
+
+  test("a click on the canvas before a symbol says what to click first", async () => {
+    await show();
+    await choose("Move");
+    await clickEmptyCanvas();
+    await expect.element(status()).toHaveTextContent("Click the symbol to move first.");
+  });
 });
 
 // SPEC.md 4.1: a symbol tool and a click open the name dialog; confirming sends one add

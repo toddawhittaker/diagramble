@@ -5,7 +5,7 @@
 import { occurrencesOn, type ProjectDocument } from "@diagramble/model";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 
-export type PlacedKind = keyof typeof SYMBOL_SIZE;
+type PlacedKind = keyof typeof SYMBOL_SIZE;
 
 // The process column starts at 0 so it lines up with process 0, which createProject puts
 // at the origin. Each column is 80 from the next.
@@ -17,7 +17,7 @@ export const COLUMN_X: Record<PlacedKind, number> = {
 export const TOP_Y = 0;
 export const ROW_GAP = 40;
 
-export type Box = { x: number; y: number; width: number; height: number };
+type Box = { x: number; y: number; width: number; height: number };
 
 export function placeNew(doc: ProjectDocument, diagramId: string, kind: PlacedKind): Box {
   const { width, height } = SYMBOL_SIZE[kind];

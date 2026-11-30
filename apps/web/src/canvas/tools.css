@@ -219,3 +219,10 @@
 .tool-dialog-popover [role="option"][data-focused] {
   background: var(--select-tint, Highlight);
 }
+
+@media (forced-colors: active) {
+  .tool-strip button[data-selected] {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+  }
+}

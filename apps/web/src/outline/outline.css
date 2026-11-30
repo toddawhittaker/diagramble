@@ -274,6 +274,12 @@
   min-block-size: 34px;
 }
 
+.outline-form-refusal {
+  flex-basis: 100%;
+  color: var(--error);
+  font-size: 0.875rem;
+}
+
 .outline-form-buttons button:focus-visible {
   outline: 2px solid var(--select);
   outline-offset: 1px;
@@ -294,14 +300,15 @@
 }
 
 .react-aria-Popover[data-trigger="ComboBox"] .react-aria-ListBoxItem {
-  padding: 6px 10px;
+  padding: 6px 10px 6px 7px;
+  border-inline-start: 3px solid transparent;
   outline: none;
   cursor: default;
 }
 
 .react-aria-Popover[data-trigger="ComboBox"] .react-aria-ListBoxItem[data-focused] {
+  border-inline-start-color: var(--select);
   background: var(--select-tint);
-  box-shadow: inset 3px 0 0 var(--select);
 }
 
 /* ---- The key bar, along the bottom of the work area ---- */
@@ -350,13 +357,19 @@
 }
 
 .outline-keys > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px 0;
   border: none;
   background: none;
   color: var(--ink);
+  cursor: pointer;
+}
+
+.outline-keys > button span {
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 .outline-keys > button:focus-visible {
@@ -385,21 +398,27 @@
 
 /* ---- Confirming a delete ---- */
 
-.react-aria-ModalOverlay:has(.outline-confirm) {
+/* A modal over the whole window: the page dims behind it and the dialog sits in the middle. */
+.outline-confirm-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   place-items: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.outline-confirm-modal {
+  max-inline-size: 30rem;
+  max-block-size: 100%;
+  overflow-y: auto;
 }
 
 .outline-confirm {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  max-inline-size: 30rem;
   padding: 20px;
   border: 1px solid var(--ink);
   background: var(--paper);

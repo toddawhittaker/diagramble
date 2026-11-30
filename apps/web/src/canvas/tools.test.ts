@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
-import { shop } from "./fixture.ts";
+import { shop } from "./test-fixture.ts";
 import {
-  addControlFlowCommand, addFlowCommand, addSymbolCommand, dataChoices, isSymbolTool, TOOLS,
+  addControlFlowCommand, addFlowCommand, addSymbolCommand, dataChoices, isSymbolTool, moveToCommand, TOOLS,
 } from "./tools.ts";
 
 function counter(): () => string {
@@ -10,10 +10,18 @@ function counter(): () => string {
   return () => `n${(n += 1)}`;
 }
 
-// BRIEFS section 3: six tools, in this order.
-test("the strip has the six tools of the briefs", () => {
-  expect(TOOLS.map((t) => t.label)).toEqual(["Select", "Process", "Data store", "External entity", "Data flow", "Control flow"]);
+// BRIEFS section 3: the six tools of the briefs, in this order, with Move after Select as
+// the single-pointer way to move a symbol (WCAG 2.5.7).
+test("the strip has the briefs' tools and Move", () => {
+  expect(TOOLS.map((t) => t.label)).toEqual(["Select", "Move", "Process", "Data store", "External entity", "Data flow", "Control flow"]);
   expect(TOOLS.filter((t) => isSymbolTool(t.id)).map((t) => t.id)).toEqual(["process", "dataStore", "externalEntity"]);
+});
+
+test("moveToCommand centres the symbol on the point and keeps its size", () => {
+  expect(moveToCommand({ id: "o", width: 200, height: 56 }, { x: 400.4, y: 300 })).toEqual({
+    type: "moveOccurrence",
+    args: { occurrenceId: "o", x: 300, y: 272, width: 200, height: 56 },
+  });
 });
 
 // SPEC.md 4.1: one add command per symbol, at the fixed size for its kind.

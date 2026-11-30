@@ -7,11 +7,10 @@ import {
   type ProjectDocument,
 } from "@diagramble/model";
 import {
-  boundingBox, center, controlFlowStart, freeEndSpot, halfway, linePoints, nearestSide, NOTE_SIZE, rectAround,
-  UNATTACHED_SIZE, type FreeEnd, type LineEnd, type Point, type Rect,
+  boundingBox, center, contains, controlFlowStart, freeEndSpot, linePoints, nearestSide, NOTE_SIZE, offsetLine,
+  PARALLEL_GAP, pointAlong, rectAround, UNATTACHED_SIZE, type FreeEnd, type LineEnd, type Point, type Rect,
 } from "./geometry.ts";
-
-export type SymbolKind = "process" | "externalEntity" | "dataStore";
+import { KIND_NAMES, type SymbolKind } from "../store/kinds.ts";
 
 export type SymbolView = {
   /** The occurrence's id, which is also the symbol's id on the canvas. */
@@ -54,22 +53,16 @@ export type FlowView = {
 
 export type DiagramView = { symbols: SymbolView[]; ends: EndView[]; flows: FlowView[] };
 
-const KIND_WORDS: Record<SymbolKind, string> = {
-  process: "Process",
-  externalEntity: "External entity",
-  dataStore: "Data store",
-};
-
 function nameOrUnnamed(name: string): string {
   return name === "" ? "unnamed" : name;
 }
 
 function symbolLabel(kind: SymbolKind, tag: string, name: string): string {
-  return [KIND_WORDS[kind], tag, nameOrUnnamed(name)].filter((part) => part !== "").join(" ");
+  return [KIND_NAMES[kind], tag, nameOrUnnamed(name)].filter((part) => part !== "").join(" ");
 }
 
 /** The note on an off-diagram end (SPEC.md 3.3): "From Process 2" at a source, "To Process 2" at a target. */
-export function offDiagramText(doc: ProjectDocument, processId: string, end: "source" | "target"): string {
+function offDiagramText(doc: ProjectDocument, processId: string, end: "source" | "target"): string {
   return `${end === "source" ? "From" : "To"} Process ${processNumber(doc, processId)}`;
 }
 
@@ -100,6 +93,24 @@ function symbolsOf(doc: ProjectDocument, diagramId: string, moved: ReadonlyMap<s
 
 type Side = "source" | "target";
 
+// Where a label may go along its line, best first: the middle, then either side of it.
+const LABEL_SPOTS = [0.5, 0.35, 0.65, 0.25, 0.75];
+
+/** The first spot along the line, from `start`, whose label would not sit on a symbol. */
+function labelSpot(points: Point[], symbols: SymbolView[], start = 0.5): Point {
+  const spots = [start, ...LABEL_SPOTS.filter((f) => f !== start)];
+  for (const fraction of spots) {
+    const spot = pointAlong(points, fraction);
+    if (!symbols.some((s) => contains(s.rect, spot))) return spot;
+  }
+  return pointAlong(points, start);
+}
+
+/** The two symbols' ids in a fixed order, so A to B and B to A share one key. */
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a} ${b}` : `${b} ${a}`;
+}
+
 /**
  * Builds the view of one diagram. `moved` holds the positions of symbols the student is
  * dragging or moving with the keys, by occurrence id, before the move is committed.
@@ -128,6 +139,15 @@ export function buildDiagram(
     }
   }
   const controlSeen = new Map<string, number>();
+  // Straight data flows between the same two symbols are drawn side by side (SPEC.md 3.5).
+  const pairCounts = new Map<string, number>();
+  for (const route of routes) {
+    const { sourceOccurrenceId: s, targetOccurrenceId: t } = route;
+    if (s === null || t === null || s === t || route.points.length > 0) continue;
+    if (!byId.has(s) || !byId.has(t) || elementById(doc, route.flowId)?.kind !== "dataFlow") continue;
+    pairCounts.set(pairKey(s, t), (pairCounts.get(pairKey(s, t)) ?? 0) + 1);
+  }
+  const pairSeen = new Map<string, number>();
 
   for (const route of routes) {
     const flow = elementById(doc, route.flowId);
@@ -142,7 +162,7 @@ export function buildDiagram(
       const points = linePoints({ point: start }, { rect: target.rect }, route.points);
       flows.push({
         id: route.id, flowId: flow.id, kind: "controlFlow", sourceId: startId, targetId: target.id,
-        points, labelAt: halfway(points), text: flow.name,
+        points, labelAt: labelSpot(points, symbols), text: flow.name,
         label: `Control flow ${nameOrUnnamed(flow.name)}: into ${target.label}`,
       });
       continue;
@@ -190,11 +210,26 @@ export function buildDiagram(
     const to = target === undefined ? freeEnd("target", source) : undefined;
     if (from !== undefined) ends.push(from.view);
     if (to !== undefined) ends.push(to.view);
-    const points = linePoints(
-      from?.end ?? { rect: (source as SymbolView).rect },
-      to?.end ?? { rect: (target as SymbolView).rect },
-      bends,
-    );
+    const key = source === undefined || target === undefined ? undefined : pairKey(source.id, target.id);
+    const count = key === undefined ? 0 : pairCounts.get(key) ?? 0;
+    let points: Point[];
+    let labelStart = 0.5;
+    if (source !== undefined && target !== undefined && key !== undefined && count > 1 && bends.length === 0) {
+      const index = pairSeen.get(key) ?? 0;
+      pairSeen.set(key, index + 1);
+      const step = index - (count - 1) / 2;
+      const [first, second] = source.id < target.id ? [source, target] : [target, source];
+      points = offsetLine(source.rect, target.rect, first.rect, second.rect, step * PARALLEL_GAP);
+      // The labels move apart along the lines too, so they never sit one on another.
+      const along = Math.min(0.8, Math.max(0.2, 0.5 + step * 0.2));
+      labelStart = source === first ? along : 1 - along;
+    } else {
+      points = linePoints(
+        from?.end ?? { rect: (source as SymbolView).rect },
+        to?.end ?? { rect: (target as SymbolView).rect },
+        bends,
+      );
+    }
     const data = elementById(doc, flow.dataId);
     const text = data?.name ?? "";
     flows.push({
@@ -204,7 +239,7 @@ export function buildDiagram(
       sourceId: from?.view.id ?? (source as SymbolView).id,
       targetId: to?.view.id ?? (target as SymbolView).id,
       points,
-      labelAt: halfway(points),
+      labelAt: labelSpot(points, symbols, labelStart),
       text,
       label: `Data flow ${text === "" ? "unnamed" : text}: from ${from?.words ?? (source as SymbolView).label} to ${to?.words ?? (target as SymbolView).label}`,
     });

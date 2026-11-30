@@ -7,7 +7,7 @@ import { pathThrough } from "./geometry.ts";
 
 export type FlowEdge = Edge<{ flow: FlowView }, "flow">;
 
-export function FlowEdgeView({ data, markerEnd }: EdgeProps<FlowEdge>) {
+function FlowEdgeView({ data, markerEnd }: EdgeProps<FlowEdge>) {
   if (data === undefined) return null;
   const { flow } = data;
   return (

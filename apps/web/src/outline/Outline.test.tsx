@@ -6,6 +6,8 @@ import { page, userEvent } from "vitest/browser";
 import { newId } from "../store/ids.ts";
 import { createStore, newProjectSession, type Store } from "../store/store.ts";
 import { Outline } from "./Outline.tsx";
+import "../theme/theme.css";
+import "./outline.css";
 
 // SPEC.md 2 item 5: a keyboard-only student builds a context diagram in the outline.
 // BRIEFS section 4 sets the lists and the keys; every path here uses only the keyboard.
@@ -194,10 +196,37 @@ describe("removing", () => {
     await tabUntil(inList("items"));
     await addItem("Customer");
     await userEvent.keyboard("{Delete}");
-    await expect.element(status()).toHaveTextContent("Removed Customer from this diagram; it is still in the project.");
+    await expect.element(status()).toHaveTextContent("Removed Customer from this diagram; Customer is still in the project.");
     await expect.element(rows("Items")).toHaveLength(1);
     expect(Object.values(doc().elements).some((e) => e.name === "Customer")).toBe(true);
     expect(active()?.getAttribute("role")).toBe("row");
+  });
+
+  test("Delete on an entity says how many flows went with it", async () => {
+    open();
+    await tabUntil(inList("items"));
+    await addItem("Customer");
+    await addFlow("Order", "C", "0");
+    await addFlow("Receipt", "0", "C");
+    await tabUntil(inList("items"));
+    await expect.element(rows("Items").first()).toHaveAccessibleName(/^External entity Customer/);
+    (rows("Items").first().element() as HTMLElement).focus();
+    await userEvent.keyboard("{Delete}");
+    await expect.element(status()).toHaveTextContent(
+      "Removed Customer and its 2 flows from this diagram; Customer is still in the project.",
+    );
+    await expect.element(page.getByText("No flows yet. Press F to add one.")).toBeVisible();
+  });
+
+  test("the same refusal twice is put into the live region again", async () => {
+    open();
+    await tabUntil(inList("items"));
+    await userEvent.keyboard("{Delete}");
+    const first = status().element().firstElementChild;
+    expect(first?.textContent).toMatch(/cannot be deleted/);
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(() => status().element().firstElementChild).not.toBe(first);
+    expect(status().element().textContent).toMatch(/cannot be deleted/);
   });
 
   test("Delete on process 0 announces the refusal and opens no dialog", async () => {
@@ -217,6 +246,16 @@ describe("removing", () => {
     await userEvent.keyboard("{Delete}");
     await expect.element(page.getByRole("alertdialog")).toBeVisible();
     expect(active()?.textContent).toBe("Cancel");
+    // A modal in view: the dialog sits inside the window over a backdrop that covers it.
+    const dialog = page.getByRole("alertdialog").element().getBoundingClientRect();
+    expect(dialog.top).toBeGreaterThanOrEqual(0);
+    expect(dialog.left).toBeGreaterThanOrEqual(0);
+    expect(dialog.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(dialog.right).toBeLessThanOrEqual(window.innerWidth);
+    const overlay = document.querySelector(".outline-confirm-overlay") as HTMLElement;
+    expect(getComputedStyle(overlay).position).toBe("fixed");
+    expect(overlay.getBoundingClientRect()).toMatchObject({ top: 0, left: 0, width: window.innerWidth, height: window.innerHeight });
+    expect(getComputedStyle(overlay).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
     expect(Object.values(doc().elements).some((e) => e.name === "Check Order")).toBe(true);
@@ -337,7 +376,43 @@ describe("control flows", () => {
   });
 });
 
+test("the key bar names All keys once, on its button", async () => {
+  open();
+  await expect.element(page.getByRole("button", { name: "All keys" })).toBeVisible();
+  const bar = document.querySelector(".outline-keys");
+  expect(bar?.textContent?.match(/All keys/g)).toHaveLength(1);
+});
+
+test("a change of case alone to a flow's data sends nothing", async () => {
+  const { store } = open();
+  await tabUntil(inList("items"));
+  await addItem("Customer");
+  await addFlow("Order", "C", "0");
+  const before = store.getSession().undo.length;
+  await tabUntil(inList("flows"));
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("combobox", { name: "Carries" })).toHaveFocus();
+  await userEvent.keyboard("{Control>}a{/Control}order");
+  await tabUntil((el) => el.textContent === "Done" && el.getAttribute("type") === "submit");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("form")).not.toBeInTheDocument();
+  expect(store.getSession().undo).toHaveLength(before);
+});
+
 describe("forms report what is missing", () => {
+  test("a refusal is shown in the form and tied to its fields", async () => {
+    open();
+    await tabUntil(inList("items"));
+    await userEvent.keyboard("f");
+    await tabUntil((el) => el.textContent === "Add flow" && el.getAttribute("type") === "submit");
+    await userEvent.keyboard("{Enter}");
+    const form = page.getByRole("form", { name: "Add a data flow" });
+    await expect.element(form.getByText("Say which data this flow carries.", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByRole("combobox", { name: "Carries" })).toHaveAccessibleDescription(/Say which data this flow carries\./);
+    await expect.element(form.getByRole("combobox", { name: "From" })).toHaveAccessibleDescription("Say which data this flow carries.");
+  });
+
+
   test("a flow with no data or no ends is not sent", async () => {
     const { store } = open();
     await tabUntil(inList("items"));
@@ -351,5 +426,59 @@ describe("forms report what is missing", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(status()).toHaveTextContent("Choose where the flow comes from and where it goes.");
     expect(store.getSession().undo).toHaveLength(0);
+  });
+});
+
+// WCAG 1.4.3: every button's text reaches 4.5:1 against what is behind it, in dark mode too.
+describe("contrast", () => {
+  function rgb(colour: string): [number, number, number, number] {
+    const probe = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+    probe.fillStyle = colour;
+    probe.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+    return [r ?? 0, g ?? 0, b ?? 0, (a ?? 0) / 255];
+  }
+  const luminance = ([r, g, b]: number[]) => {
+    const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r ?? 0) + 0.7152 * lin(g ?? 0) + 0.0722 * lin(b ?? 0);
+  };
+  /** The first background behind the element that is not see-through. */
+  function backdrop(el: Element): [number, number, number, number] {
+    for (let at: Element | null = el; at !== null; at = at.parentElement) {
+      const colour = rgb(getComputedStyle(at).backgroundColor);
+      if (colour[3] > 0.99) return colour;
+    }
+    return rgb(getComputedStyle(document.body).backgroundColor);
+  }
+  const ratio = (a: number[], b: number[]) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  test.each(["dark", "light"])("each outline button reaches 4.5:1 in %s mode", async (mode) => {
+    document.documentElement.dataset.theme = mode;
+    try {
+      const store = createStore(newProjectSession());
+      const level0 = expandZero(store);
+      open(store, level0);
+      await tabUntil(inList("items"));
+      await addItem("Check Order");
+      const tooLow = () => [...document.querySelectorAll<HTMLElement>(".outline button, .outline-confirm button")]
+        .map((b) => ({ text: b.textContent, ratio: ratio(rgb(getComputedStyle(b).color), backdrop(b)) }))
+        .filter((b) => b.ratio < 4.5);
+      expect(tooLow()).toEqual([]);
+      // The form's buttons, then the delete dialog's.
+      await userEvent.keyboard("n");
+      await expect.element(page.getByRole("form", { name: "Add an item" })).toBeVisible();
+      expect(tooLow()).toEqual([]);
+      await userEvent.keyboard("{Escape}");
+      await userEvent.keyboard("{Delete}");
+      await expect.element(page.getByRole("alertdialog")).toBeVisible();
+      expect(document.querySelectorAll(".outline-confirm button")).toHaveLength(2);
+      expect(tooLow()).toEqual([]);
+      await userEvent.keyboard("{Escape}");
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
   });
 });

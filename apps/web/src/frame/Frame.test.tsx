@@ -6,6 +6,9 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { routes } from "../routes.tsx";
 import { dispatch, store } from "../store/store.ts";
+import { setColourMode } from "../theme/colourMode.ts";
+import "../theme/theme.css";
+import { FOCUS_HEADING } from "./view.ts";
 
 // BRIEFS 1.1 and the frame's landmarks: a header (top bar), a nav (navigator) and the main
 // area with the page header. Undo and Redo go through dispatch (SPEC.md 3.6, 4.1).
@@ -174,6 +177,52 @@ test("an unknown diagram says so and links to the top diagram", async () => {
   const main = page.getByRole("main");
   await expect.element(main.getByRole("heading", { level: 1, name: "This diagram does not exist" })).toBeInTheDocument();
   await expect.element(main.getByRole("link", { name: "Open Context diagram" })).toHaveAttribute("href", `/diagrams/${top()}`);
+  await expect.element(main.getByText(/Redo brings an undone Expand back/)).toBeInTheDocument();
+  expect(main.element().textContent).not.toMatch(/out of date/);
   await expect.element(main.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   await expect.element(page.getByRole("navigation", { name: "Diagrams" })).toBeInTheDocument();
+});
+
+// WCAG 2.4.2: the window's title names the diagram and the view.
+test("the window's title names the diagram, the view and the product", async () => {
+  const { level0 } = twoLevels();
+  const router = open(`/diagrams/${level0}/outline`);
+  await expect.poll(() => document.title).toBe("Level 0 · Outline · Diagramble");
+  await act(() => router.navigate(`/diagrams/${level0}`));
+  await expect.poll(() => document.title).toBe("Level 0 · Canvas · Diagramble");
+  await act(() => router.navigate("/diagrams/nosuchdiagram"));
+  await expect.poll(() => document.title).toBe("Diagram not found · Diagramble");
+});
+
+// WCAG 2.4.3: after Expand or Open diagram the focus starts at the new page's heading.
+test("arriving from Expand or Open diagram puts the focus on the page's heading", async () => {
+  const { level0 } = twoLevels();
+  const router = open(`/diagrams/${top()}/outline`);
+  await expect.element(page.getByRole("heading", { level: 1, name: "Context diagram" })).toBeInTheDocument();
+  await act(() => router.navigate(`/diagrams/${level0}/outline`, { state: FOCUS_HEADING }));
+  const heading = page.getByRole("heading", { level: 1, name: "Level 0" });
+  await expect.element(heading).toHaveFocus();
+  expect(heading.element().getAttribute("tabindex")).toBe("-1");
+});
+
+test("an ordinary link leaves the focus where it was", async () => {
+  const { level0 } = twoLevels();
+  const router = open(`/diagrams/${top()}/outline`);
+  await act(() => router.navigate(`/diagrams/${level0}/outline`));
+  await expect.element(page.getByRole("heading", { level: 1, name: "Level 0" })).toBeInTheDocument();
+  expect(document.activeElement?.tagName).not.toBe("H1");
+});
+
+// WCAG 2.1.1 and the radio pattern: one Tab stop, on the checked mode.
+test("Tab into the colour switch lands on the checked mode", async () => {
+  setColourMode("dark");
+  open(`/diagrams/${top()}`);
+  const dark = page.getByRole("radio", { name: "Dark" });
+  await expect.element(dark).toBeChecked();
+  (page.getByRole("link", { name: "Diagramble" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(dark).toHaveFocus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(page.getByRole("radio", { name: "Light" })).toBeChecked();
+  expect(document.documentElement.dataset.theme).toBe("light");
 });

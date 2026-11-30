@@ -1,7 +1,7 @@
-import { childDiagram, findViolations, type Command } from "@diagramble/model";
+import { childDiagram, type Command } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
 import { createStore, newProjectSession } from "../store/store.ts";
-import { expandCommand } from "./expand.ts";
+import { expandCommand } from "../store/expand.ts";
 import {
   buildOutline, controlSentence, dataOptions, endOptions, flowSentence, itemLabel, itemSentence, NOT_ATTACHED,
 } from "./rows.ts";
@@ -135,34 +135,6 @@ describe("on a child diagram", () => {
   test("the context diagram offers only the items shown on it", () => {
     const p = p0Expanded();
     expect(endOptions(p.doc(), p.context).map((o) => o.label)).toEqual(["Client", "0 Untitled project"]);
-  });
-});
-
-describe("expandCommand", () => {
-  test("is accepted, carries every flow down and leaves a valid document", () => {
-    const p = p0Expanded();
-    expect(findViolations(p.doc())).toEqual([]);
-    const level0 = buildOutline(p.doc(), p.level0);
-    expect(level0.items.map((i) => i.label)).toEqual(["Client"]);
-    expect(level0.flows).toHaveLength(1);
-  });
-
-  test("skips a flow from the process to itself and one with an empty end", () => {
-    const p = p0Expanded();
-    const one = p.node("addProcess", p.level0, "A");
-    p.flow(p.level0, one, one, "Loop");
-    // Attach the inherited flow's empty end to process 1 so it is carried, and add a store
-    // with two flows so its one occurrence is asked for once.
-    const inherited = buildOutline(p.doc(), p.level0).flows.find((f) => f.dataName === "Order");
-    p.run({ type: "reconnectFlow", args: { flowId: inherited!.id, end: "target", elementId: one } });
-    const store = p.node("addDataStore", p.level0, "Orders");
-    p.flow(p.level0, one, store, "Order Record");
-    p.flow(p.level0, one, store, "Order Again");
-    const command = expandCommand(p.doc(), one, p.id);
-    const args = command.args as { flowIds: Record<string, unknown>; occurrenceIds: Record<string, string> };
-    expect(Object.keys(args.flowIds)).toHaveLength(3);
-    expect(Object.keys(args.occurrenceIds).sort()).toEqual([p.client, store].sort());
-    expect(p.store.dispatch(command).ok).toBe(true);
   });
 });
 

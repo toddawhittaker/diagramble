@@ -3,7 +3,7 @@
 // store and a control flow; process 1 is expanded, so its child diagram has an
 // off-diagram end and unattached ends.
 import type { Command } from "@diagramble/model";
-import { expandCommand } from "./expand.ts";
+import { expandCommand } from "../store/expand.ts";
 import { createStore, newProjectSession, type Store } from "../store/store.ts";
 
 export type Shop = {

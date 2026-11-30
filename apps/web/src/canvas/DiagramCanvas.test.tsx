@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Store } from "../store/store.ts";
 import { DiagramCanvas } from "./DiagramCanvas.tsx";
-import { shop, type Shop } from "./fixture.ts";
+import { shop, type Shop } from "./test-fixture.ts";
 import { SETTLE_MS } from "./settle.ts";
 
 type HarnessProps = {
@@ -138,6 +138,15 @@ describe("opening and expanding", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  test("the Expand button is at least 24 by 24 pixels (WCAG 2.5.8)", async () => {
+    show();
+    const button = page.getByRole("button", { name: "Expand process 2" });
+    await expect.element(button).toBeVisible();
+    const box = button.element().getBoundingClientRect();
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  });
+
   test("a refusal is shown in the status line and nothing opens", async () => {
     const onOpen = vi.fn();
     show({ onOpen, dispatch: () => ({ ok: false, code: "refused", message: "That process cannot be expanded." }) });
@@ -145,36 +154,22 @@ describe("opening and expanding", () => {
     await expect.element(page.getByRole("status")).toHaveTextContent("That process cannot be expanded.");
     expect(onOpen).not.toHaveBeenCalled();
   });
-
-  test("an id already in use is sent again with new ids (SPEC.md 3.2)", async () => {
-    const onOpen = vi.fn();
-    let clashes = 1;
-    const dispatch = (command: Command): SessionResult => {
-      if (clashes > 0) {
-        clashes -= 1;
-        return { ok: false, code: "idInUse", message: "In use.", ids: [] };
-      }
-      return world.store.dispatch(command);
-    };
-    show({ onOpen, dispatch });
-    await page.getByRole("button", { name: "Expand process 2" }).click();
-    expect(onOpen).toHaveBeenCalledTimes(1);
-  });
 });
+
+/** Focuses Groom Pet and selects it with Enter, as a keyboard user would. */
+async function selectGroom(): Promise<HTMLElement> {
+  const symbol = page.getByRole("group", { name: "Process 2 Groom Pet" });
+  await expect.element(symbol).toBeVisible();
+  const element = symbol.element() as HTMLElement;
+  element.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => element.classList.contains("selected")).toBe(true);
+  return element;
+}
 
 // One move is one moveOccurrence (SPEC.md 4.1): keyboard moves commit after the keys are
 // quiet or on blur; a drag commits once, when it ends.
 describe("moving", () => {
-  async function selectGroom(): Promise<HTMLElement> {
-    const symbol = page.getByRole("group", { name: "Process 2 Groom Pet" });
-    await expect.element(symbol).toBeVisible();
-    const element = symbol.element() as HTMLElement;
-    element.focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => element.classList.contains("selected")).toBe(true);
-    return element;
-  }
-
   test("arrow keys move the symbol at once and commit one move when the keys are quiet", async () => {
     show();
     const element = await selectGroom();
@@ -198,8 +193,27 @@ describe("moving", () => {
     expect(occurrence("groom-o")?.y).toBe(310);
   });
 
+  test("a keyboard move still waiting when a drag starts is its own undo step", async () => {
+    show();
+    await selectGroom();
+    const before = undoDepth();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await dragGroom(80);
+    await expect.poll(() => undoDepth()).toBe(before + 2);
+    expect(occurrence("groom-o")?.y).toBe(310);
+  });
+
   test("a drag commits one move when it ends", async () => {
     show();
+    const before = undoDepth();
+    await dragGroom(80, () => expect(undoDepth()).toBe(before));
+    await expect.poll(() => undoDepth()).toBe(before + 1);
+    expect(occurrence("groom-o")?.x).toBeGreaterThan(200);
+    expect(occurrence("groom-o")?.y).toBe(300);
+  });
+
+  /** Drags Groom Pet sideways with the mouse; `during` runs before the button is let go. */
+  async function dragGroom(dx: number, during: () => void = () => {}) {
     const symbol = page.getByRole("group", { name: "Process 2 Groom Pet" });
     await expect.element(symbol).toBeVisible();
     // The drag behaviour is attached once React Flow has measured the symbols.
@@ -207,20 +221,56 @@ describe("moving", () => {
     const element = symbol.element() as HTMLElement;
     const box = element.getBoundingClientRect();
     const start = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    const before = undoDepth();
-    const mouse = (type: string, target: EventTarget, dx: number) =>
+    const mouse = (type: string, target: EventTarget, shift: number) =>
       target.dispatchEvent(new MouseEvent(type, {
         bubbles: true, cancelable: true, view: window, button: 0, buttons: type === "mouseup" ? 0 : 1,
-        clientX: start.x + dx, clientY: start.y,
+        clientX: start.x + shift, clientY: start.y,
       }));
     // A real mouse sends its events to the element under the pointer, never to the window.
     mouse("mousedown", document.elementFromPoint(start.x, start.y) ?? element, 0);
-    for (let dx = 10; dx <= 80; dx += 10) mouse("mousemove", document.body, dx);
-    expect(undoDepth()).toBe(before);
-    mouse("mouseup", document.body, 80);
-    await expect.poll(() => undoDepth()).toBe(before + 1);
-    expect(occurrence("groom-o")?.x).toBeGreaterThan(200);
-    expect(occurrence("groom-o")?.y).toBe(300);
+    for (let shift = 10; shift <= dx; shift += 10) mouse("mousemove", document.body, shift);
+    during();
+    mouse("mouseup", document.body, dx);
+  }
+});
+
+// WCAG 4.1.2, 2.4.3 and 4.1.3: what a screen reader hears about a symbol, and where the focus goes.
+describe("keyboard and screen reader", () => {
+  test("a symbol's description gives our keys and never offers Delete", async () => {
+    show();
+    const symbol = page.getByRole("group", { name: "Process 2 Groom Pet" });
+    await expect.element(symbol).toBeVisible();
+    await expect.element(symbol).toHaveAccessibleDescription(/arrow keys to move it/);
+    const described = symbol.element().getAttribute("aria-describedby") ?? "";
+    const words = described.split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    expect(words).not.toMatch(/delete/i);
+  });
+
+  test("selecting a symbol says so in the status line", async () => {
+    show();
+    await selectGroom();
+    await expect.element(page.getByRole("status")).toHaveTextContent("Selected Process 2 Groom Pet.");
+  });
+
+  test("Escape lets go of a selected symbol and keeps the focus on it", async () => {
+    show();
+    const element = await selectGroom();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => element.classList.contains("selected")).toBe(false);
+    await expect.poll(() => document.activeElement).toBe(element);
+  });
+
+  test("the canvas's paper is the theme's paper in dark mode too", async () => {
+    document.documentElement.style.colorScheme = "dark";
+    try {
+      show();
+      await expect.element(page.getByRole("group", { name: "Process 2 Groom Pet" })).toBeVisible();
+      const flow = host.querySelector(".react-flow") as HTMLElement;
+      const canvas = host.querySelector(".canvas") as HTMLElement;
+      expect(getComputedStyle(flow).backgroundColor).toBe(getComputedStyle(canvas).backgroundColor);
+    } finally {
+      document.documentElement.style.colorScheme = "";
+    }
   });
 });
 

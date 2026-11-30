@@ -1,7 +1,7 @@
 import type { ElkNode } from "elkjs/lib/elk-api";
 import { describe, expect, test } from "vitest";
 import { buildDiagram } from "./diagram.ts";
-import { shop } from "./fixture.ts";
+import { shop } from "./test-fixture.ts";
 import { layoutGraph, tidyMoves } from "./tidy.ts";
 
 function level0View() {
