@@ -4,19 +4,23 @@
 // Move moves a clicked symbol to the next point clicked, the single-pointer way to move one
 // (WCAG 2.5.7). Each sends one command; a refusal is said in the canvas's status line, or
 // on the dialog's field while a dialog is open. The outline is the keyboard path to the
-// same edits.
+// same edits. A menu on a symbol or on the empty canvas offers the same actions where the
+// pointer or the focus is.
 import {
   ConnectionMode, Panel, ReactFlowProvider, useReactFlow,
   type IsValidConnection, type OnConnect, type NodeMouseHandler,
 } from "@xyflow/react";
 import { apply, occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { Button, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { Button, Dialog, Heading, Modal, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { itemLabel } from "../outline/rows.ts";
 import { newId } from "../store/ids.ts";
 import { KIND_NAMES } from "../store/kinds.ts";
+import { deleteProcess, deleteProcessQuestion, removeFromDiagram } from "../store/remove.ts";
 import { useStatusMessage } from "../status/StatusLine.tsx";
 import { buildDiagram } from "./diagram.ts";
-import { DiagramCanvas, type CanvasFlowProps, type CanvasHandle } from "./DiagramCanvas.tsx";
+import { CanvasMenu, type MenuEntry } from "./CanvasMenu.tsx";
+import { DiagramCanvas, type CanvasFlowProps, type CanvasHandle, type MenuRequest } from "./DiagramCanvas.tsx";
 import { LayoutUnavailable, runLayout } from "./elk.ts";
 import type { Point } from "./geometry.ts";
 import { layoutGraph, refusalOf, tidyMoves } from "./tidy.ts";
@@ -40,7 +44,19 @@ type Props = {
 type Asking =
   | { kind: "symbol"; tool: SymbolKind; at: Point }
   | { kind: "flow"; source: string; target: string }
-  | { kind: "control"; target: string };
+  | { kind: "control"; target: string }
+  | { kind: "rename"; elementId: string; what: string }
+  | { kind: "confirmDelete"; elementId: string; label: string; hasChild: boolean };
+
+const ADDABLE: readonly SymbolKind[] = ["process", "dataStore", "externalEntity"];
+
+/** Puts the focus back where a menu opened, or on the canvas when that symbol has gone. */
+function refocus(request: MenuRequest) {
+  // After the menu's own focus handling, which runs on the next frame.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    (request.returnTo.isConnected ? request.returnTo : request.canvas).focus();
+  }));
+}
 
 const kindWord = (tool: SymbolKind) => KIND_NAMES[tool].toLowerCase();
 
@@ -64,7 +80,10 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   const strip = useRef<HTMLDivElement>(null);
   // Where the focus goes once the symbol dialog has closed (WCAG 2.4.3): the new symbol,
   // or the tool still chosen.
-  const focusNext = useRef<{ node: string } | "tool" | null>(null);
+  const focusNext = useRef<{ node: string } | "tool" | HTMLElement | null>(null);
+  const [menu, setMenu] = useState<MenuRequest | null>(null);
+  // Where the focus goes when a dialog a menu opened closes with nowhere else to go.
+  const dialogFrom = useRef<MenuRequest | null>(null);
   // The newest document: the props, or what a command sent from here has just made,
   // before React has drawn it.
   const latest = useRef(doc);
@@ -78,10 +97,15 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   }, [dispatch]);
 
   useEffect(() => {
+    const from = dialogFrom.current;
+    if (asking === null && from !== null) {
+      dialogFrom.current = null;
+      focusNext.current ??= from.returnTo.isConnected ? from.returnTo : from.canvas;
+    }
     const next = focusNext.current;
     if (next === null) return;
-    const find = () => next === "tool"
-      ? strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')
+    const find = () => next instanceof HTMLElement ? next
+      : next === "tool" ? strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')
       : strip.current?.closest(".react-flow")?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(next.node)}"]`);
     // The dialog hands the focus back on the next frame, and React Flow may draw a new
     // symbol a frame or two later; this goes after both.
@@ -201,6 +225,85 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
     }
   };
 
+  /** The symbol a menu is on, as the canvas draws it. */
+  const symbolOn = (occurrenceId: string) =>
+    buildDiagram(doc, diagramId, new Map()).symbols.find((symbol) => symbol.id === occurrenceId);
+
+  const menuEntries = (request: MenuRequest): { label: string; entries: MenuEntry[] } => {
+    if (request.occurrenceId === null) {
+      return {
+        label: "Canvas actions",
+        entries: [
+          ...ADDABLE.map((kind) => ({ id: `add:${kind}`, label: `Add ${kindWord(kind)} here`, refusal: symbolRefusal(kind) })),
+          { id: "tidy", label: "Tidy this diagram" },
+        ],
+      };
+    }
+    const symbol = symbolOn(request.occurrenceId);
+    if (symbol === undefined) return { label: "Symbol actions", entries: [] };
+    const process = symbol.kind === "process";
+    return {
+      label: `Actions for ${symbol.label}`,
+      entries: [
+        { id: "draw", label: "Draw a data flow from here" },
+        ...(process ? [{ id: "control", label: "Add control flow" }] : []),
+        { id: "rename", label: "Rename" },
+        ...(process ? [{ id: "expand", label: symbol.childDiagramId === null ? "Expand" : "Open diagram" }] : []),
+        { id: "move", label: "Move" },
+        { id: "remove", label: "Remove from this diagram" },
+      ],
+    };
+  };
+
+  const onMenuAction = (id: string) => {
+    const request = menu;
+    if (request === null) return;
+    setMenu(null);
+    const openDialog = (next: Asking) => {
+      dialogFrom.current = request;
+      setAsking(next);
+    };
+    if (id.startsWith("add:")) {
+      return openDialog({ kind: "symbol", tool: id.slice(4) as SymbolKind, at: flow.screenToFlowPosition(request.at) });
+    }
+    if (id === "tidy") {
+      refocus(request);
+      return void tidy();
+    }
+    const symbol = request.occurrenceId === null ? undefined : symbolOn(request.occurrenceId);
+    if (symbol === undefined) return;
+    const label = itemLabel(doc, symbol.elementId);
+    switch (id) {
+      case "draw":
+        if (tool === "move") {
+          setTool("select");
+          setMoving(null);
+        }
+        canvas.current?.pressDot(symbol.id);
+        return refocus(request);
+      case "control":
+        return openDialog({ kind: "control", target: symbol.id });
+      case "rename":
+        return openDialog({ kind: "rename", elementId: symbol.elementId, what: `${kindWord(symbol.kind)} ${label}` });
+      case "expand":
+        if (symbol.childDiagramId !== null) return onOpenDiagram(symbol.childDiagramId);
+        return canvas.current?.expand(symbol.elementId);
+      case "move":
+        setTool("move");
+        setMoving({ id: symbol.id, label: symbol.label });
+        setMessage(`Click where ${symbol.label} goes. Escape cancels.`);
+        return refocus(request);
+      case "remove": {
+        const step = removeFromDiagram(latest.current, diagramId, symbol.elementId, label, dispatchNoting);
+        if (step.type === "confirm") {
+          return openDialog({ kind: "confirmDelete", elementId: symbol.elementId, label, hasChild: symbol.childDiagramId !== null });
+        }
+        setMessage(step.message);
+        return refocus(request);
+      }
+    }
+  };
+
   const flowProps: CanvasFlowProps = {
     className: tool === "dataFlow" ? "is-connecting" : tool === "select" ? undefined : "is-placing",
     // Selecting would say "Selected …" over the other tools' prompts.
@@ -216,93 +319,159 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
     onNodeClick,
   };
 
+  const shownMenu = menu === null ? null : menuEntries(menu);
+
   return (
-    <DiagramCanvas
-      doc={doc}
-      diagramId={diagramId}
-      dispatch={dispatchNoting}
-      onOpenDiagram={onOpenDiagram}
-      makeId={makeId}
-      flowProps={flowProps}
-      message={message}
-      onMessage={setMessage}
-      ref={canvas}
-    >
-      <Panel position="top-left" className="tool-strip">
-        <ToggleButtonGroup
-          ref={strip}
-          aria-label="Tools"
-          selectionMode="single"
-          disallowEmptySelection
-          selectedKeys={[tool]}
-          onSelectionChange={(keys) => {
-            const [next] = [...keys];
-            if (next !== undefined) choose(next as Tool);
+    <>
+      <DiagramCanvas
+        doc={doc}
+        diagramId={diagramId}
+        dispatch={dispatchNoting}
+        onOpenDiagram={onOpenDiagram}
+        makeId={makeId}
+        flowProps={flowProps}
+        message={message}
+        onMessage={setMessage}
+        onMenu={setMenu}
+        ref={canvas}
+      >
+        <Panel position="top-left" className="tool-strip">
+          <ToggleButtonGroup
+            ref={strip}
+            aria-label="Tools"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[tool]}
+            onSelectionChange={(keys) => {
+              const [next] = [...keys];
+              if (next !== undefined) choose(next as Tool);
+            }}
+          >
+            {TOOLS.map((t) => (
+              <ToggleButton key={t.id} id={t.id}>
+                <ToolIcon name={t.id} />
+                {t.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          <Button className="tidy-button" isPending={tidying} onPress={() => void tidy()}>
+            <ToolIcon name="tidy" />
+            Tidy this diagram
+          </Button>
+        </Panel>
+        {asking?.kind === "symbol" && (
+          <ToolDialog
+            title={`Add a ${kindWord(asking.tool)}`}
+            submit={`Add ${kindWord(asking.tool)}`}
+            onCancel={() => {
+              // From a menu, the focus goes back where the menu opened instead.
+              if (dialogFrom.current === null) focusNext.current = "tool";
+              setAsking(null);
+            }}
+            onConfirm={(name) => {
+              const occurrenceId = makeId();
+              const refusal = send(
+                addSymbolCommand(asking.tool, { id: makeId(), occurrenceId, diagramId, name, at: asking.at }),
+                `Added the ${kindWord(asking.tool)} ${name.trim() === "" ? "with no name" : name.trim()}.`,
+              );
+              if (refusal === undefined) focusNext.current = { node: occurrenceId };
+              return refusal;
+            }}
+            field={(text, setText, error) => <NameField label="Name" text={text} onChange={setText} error={error} />}
+          />
+        )}
+        {asking?.kind === "flow" && (
+          <ToolDialog
+            title="Add a data flow"
+            submit="Add flow"
+            onCancel={() => setAsking(null)}
+            onConfirm={(carries) => {
+              if (carries.trim() === "") return "Say which data this flow carries.";
+              return send(
+                addFlowCommand(doc, { diagramId, sourceOccurrenceId: asking.source, targetOccurrenceId: asking.target, carries }, makeId),
+                `Added the flow ${carries.trim()}.`,
+              );
+            }}
+            field={(text, setText, error) => <CarriesField choices={dataChoices(doc)} text={text} onChange={setText} error={error} />}
+          />
+        )}
+        {asking?.kind === "control" && (
+          <ToolDialog
+            title="Add a control flow"
+            submit="Add control flow"
+            onCancel={() => setAsking(null)}
+            onConfirm={(event) =>
+              send(
+                addControlFlowCommand(doc, { diagramId, targetOccurrenceId: asking.target, event }, makeId),
+                `Added the control flow ${event.trim()}.`,
+              )
+            }
+            field={(text, setText, error) => (
+              <NameField label="Starting event" hint="Such as: End of day" text={text} onChange={setText} error={error} />
+            )}
+          />
+        )}
+        {asking?.kind === "rename" && (
+          <ToolDialog
+            title={`Rename ${asking.what}`}
+            submit="Rename"
+            initial={doc.elements[asking.elementId]?.name ?? ""}
+            onCancel={() => setAsking(null)}
+            onConfirm={(name) => {
+              const trimmed = name.trim();
+              if (trimmed === doc.elements[asking.elementId]?.name) return void setAsking(null);
+              return send(
+                { type: "rename", args: { elementId: asking.elementId, name: trimmed } },
+                `Renamed to ${trimmed === "" ? "no name" : trimmed}.`,
+              );
+            }}
+            field={(text, setText, error) => <NameField label="Name" text={text} onChange={setText} error={error} />}
+          />
+        )}
+        {asking?.kind === "confirmDelete" && (
+          <ConfirmDelete
+            label={asking.label}
+            hasChild={asking.hasChild}
+            onCancel={() => setAsking(null)}
+            onConfirm={() => {
+              const result = deleteProcess(asking.elementId, asking.label, asking.hasChild, dispatchNoting);
+              setAsking(null);
+              setMessage(result.message);
+            }}
+          />
+        )}
+      </DiagramCanvas>
+      {menu !== null && shownMenu !== null && (
+        <CanvasMenu
+          label={shownMenu.label}
+          at={menu.at}
+          entries={shownMenu.entries}
+          onAction={onMenuAction}
+          onDismiss={() => {
+            setMenu(null);
+            refocus(menu);
           }}
-        >
-          {TOOLS.map((t) => (
-            <ToggleButton key={t.id} id={t.id}>
-              <ToolIcon name={t.id} />
-              {t.label}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <Button className="tidy-button" isPending={tidying} onPress={() => void tidy()}>
-          <ToolIcon name="tidy" />
-          Tidy this diagram
-        </Button>
-      </Panel>
-      {asking?.kind === "symbol" && (
-        <ToolDialog
-          title={`Add a ${kindWord(asking.tool)}`}
-          submit={`Add ${kindWord(asking.tool)}`}
-          onCancel={() => {
-            focusNext.current = "tool";
-            setAsking(null);
-          }}
-          onConfirm={(name) => {
-            const occurrenceId = makeId();
-            const refusal = send(
-              addSymbolCommand(asking.tool, { id: makeId(), occurrenceId, diagramId, name, at: asking.at }),
-              `Added the ${kindWord(asking.tool)} ${name.trim() === "" ? "with no name" : name.trim()}.`,
-            );
-            if (refusal === undefined) focusNext.current = { node: occurrenceId };
-            return refusal;
-          }}
-          field={(text, setText, error) => <NameField label="Name" text={text} onChange={setText} error={error} />}
         />
       )}
-      {asking?.kind === "flow" && (
-        <ToolDialog
-          title="Add a data flow"
-          submit="Add flow"
-          onCancel={() => setAsking(null)}
-          onConfirm={(carries) => {
-            if (carries.trim() === "") return "Say which data this flow carries.";
-            return send(
-              addFlowCommand(doc, { diagramId, sourceOccurrenceId: asking.source, targetOccurrenceId: asking.target, carries }, makeId),
-              `Added the flow ${carries.trim()}.`,
-            );
-          }}
-          field={(text, setText, error) => <CarriesField choices={dataChoices(doc)} text={text} onChange={setText} error={error} />}
-        />
-      )}
-      {asking?.kind === "control" && (
-        <ToolDialog
-          title="Add a control flow"
-          submit="Add control flow"
-          onCancel={() => setAsking(null)}
-          onConfirm={(event) =>
-            send(
-              addControlFlowCommand(doc, { diagramId, targetOccurrenceId: asking.target, event }, makeId),
-              `Added the control flow ${event.trim()}.`,
-            )
-          }
-          field={(text, setText, error) => (
-            <NameField label="Starting event" hint="Such as: End of day" text={text} onChange={setText} error={error} />
-          )}
-        />
-      )}
-    </DiagramCanvas>
+    </>
+  );
+}
+
+/** The question before a process is deleted from the project, as the outline asks it. */
+function ConfirmDelete({ label, hasChild, onConfirm, onCancel }: {
+  label: string; hasChild: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  const question = deleteProcessQuestion(label, hasChild);
+  return (
+    <Modal className="tool-dialog-overlay" isOpen isDismissable onOpenChange={(open) => !open && onCancel()}>
+      <Dialog role="alertdialog" className="tool-dialog">
+        <Heading slot="title">{question.heading}</Heading>
+        <p>{question.body}</p>
+        <div className="tool-dialog-buttons">
+          <Button onPress={onConfirm}>{question.confirm}</Button>
+          <Button autoFocus onPress={onCancel}>Cancel</Button>
+        </div>
+      </Dialog>
+    </Modal>
   );
 }

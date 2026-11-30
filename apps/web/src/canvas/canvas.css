@@ -23,6 +23,12 @@
   --xy-background-color: var(--canvas-paper);
 }
 
+/* The canvas takes the focus itself, for the menu keys. */
+.canvas:focus-visible {
+  outline: 2px solid var(--canvas-select);
+  outline-offset: -2px;
+}
+
 .canvas .react-flow__node:focus-visible {
   outline: 2px solid var(--canvas-select);
   outline-offset: 3px;

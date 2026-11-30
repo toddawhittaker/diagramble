@@ -10,6 +10,8 @@ import {
 type Props = {
   title: string;
   submit: string;
+  /** The text the field starts with, such as the name being changed. */
+  initial?: string;
   /** Sends the command; returns why it was refused, or nothing when it was done. */
   onConfirm: (text: string) => string | undefined;
   onCancel: () => void;
@@ -17,8 +19,8 @@ type Props = {
   field: (text: string, setText: (text: string) => void, error: string | undefined) => ReactNode;
 };
 
-export function ToolDialog({ title, submit, onConfirm, onCancel, field }: Props) {
-  const [text, setText] = useState("");
+export function ToolDialog({ title, submit, initial = "", onConfirm, onCancel, field }: Props) {
+  const [text, setText] = useState(initial);
   const [error, setError] = useState<string | undefined>();
   const form = useRef<HTMLFormElement>(null);
   return (
@@ -52,7 +54,7 @@ export function NameField({ label, hint, text, onChange, error }: FieldProps & {
   return (
     <TextField className="tool-dialog-field" value={text} onChange={onChange} isInvalid={error !== undefined} autoFocus>
       <Label>{label}</Label>
-      <Input autoComplete="off" />
+      <Input autoComplete="off" onFocus={(e) => e.currentTarget.select()} />
       {hint !== undefined && <Text slot="description">{hint}</Text>}
       <FieldError className="tool-dialog-error">{error}</FieldError>
     </TextField>
