@@ -4,26 +4,36 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext } from "react";
 import { Button } from "react-aria-components";
+import { dotName } from "./connect.ts";
 import type { EndView, SymbolView } from "./diagram.ts";
 
 export type SymbolNode = Node<{ symbol: SymbolView }, "symbol">;
 export type EndNode = Node<{ end: EndView }, "end">;
 
-/** What a process's action does: open its child diagram, or expand it into one. */
+/**
+ * What a process's action does: open its child diagram, or expand it into one; and what a
+ * press on a symbol's connection dot does.
+ */
 export type CanvasActions = {
   openDiagram: (diagramId: string) => void;
   expand: (processId: string) => void;
+  pressDot: (occurrenceId: string) => void;
+  /** The symbol a data flow waits to go from after a press on its dot, or null. */
+  linkingFrom: string | null;
 };
 
 export const CanvasActionsContext = createContext<CanvasActions>({
   openDiagram: () => {},
   expand: () => {},
+  pressDot: () => {},
+  linkingFrom: null,
 });
 
 /**
  * React Flow draws a line only between nodes with handles. Lines here are worked out
- * from the symbols' boxes, so the handles are hidden. While the Data flow tool is on, the
- * source handle covers the whole symbol, so a drag can start and end anywhere on one.
+ * from the symbols' boxes, so the handles are hidden. While the Data flow tool is on, or a
+ * line is being dragged from a dot, the source handle covers the whole symbol, so a drag
+ * can start and end anywhere on one.
  */
 function Handles() {
   return (
@@ -32,6 +42,44 @@ function Handles() {
       <Handle type="target" position={Position.Top} className="canvas-handle" isConnectable={false} aria-hidden />
     </>
   );
+}
+
+const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+
+/**
+ * The dots a data flow is drawn from (SPEC.md 3.5): a drag from one, or a press on one and
+ * then a click on another symbol. They are on show only while flows can be drawn.
+ * The first is in the Tab order after the symbol's own controls; the others are for the
+ * pointer, so the keyboard meets one stop per symbol.
+ */
+function ConnectDots({ id, symbol, isConnectable }: { id: string; symbol: SymbolView; isConnectable: boolean }) {
+  const actions = useContext(CanvasActionsContext);
+  const name = dotName(symbol);
+  return SIDES.map((side, index) => (
+    <Handle
+      key={side}
+      id={side}
+      type="source"
+      position={side}
+      isConnectable={isConnectable}
+      className="connect-dot"
+      role="button"
+      aria-label={name}
+      aria-pressed={actions.linkingFrom === id}
+      tabIndex={index === 0 ? 0 : -1}
+      // The press is the dot's own: it neither selects the symbol nor counts as a click on it.
+      onClick={(event) => {
+        event.stopPropagation();
+        actions.pressDot(id);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        actions.pressDot(id);
+      }}
+    />
+  ));
 }
 
 function Name({ name }: { name: string }) {
@@ -56,7 +104,7 @@ function ProcessAction({ symbol }: { symbol: SymbolView }) {
   );
 }
 
-function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
+function SymbolNodeView({ id, data, isConnectable }: NodeProps<SymbolNode>) {
   const { symbol } = data;
   switch (symbol.kind) {
     case "process":
@@ -66,6 +114,7 @@ function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
           <Name name={symbol.name} />
           <ProcessAction symbol={symbol} />
           <Handles />
+          <ConnectDots id={id} symbol={symbol} isConnectable={isConnectable} />
         </div>
       );
     case "dataStore":
@@ -74,6 +123,7 @@ function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
           <span className="store-tag">{symbol.tag}</span>
           <Name name={symbol.name} />
           <Handles />
+          <ConnectDots id={id} symbol={symbol} isConnectable={isConnectable} />
         </div>
       );
     case "externalEntity":
@@ -81,6 +131,7 @@ function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
         <div className="symbol symbol-entity">
           <Name name={symbol.name} />
           <Handles />
+          <ConnectDots id={id} symbol={symbol} isConnectable={isConnectable} />
         </div>
       );
   }
