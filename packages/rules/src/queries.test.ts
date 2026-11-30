@@ -1,5 +1,6 @@
 import { emptyDocument, findQuery, type Command } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
+import { builtInProfile } from "./profile.ts";
 import { findingQueries, getFindings, preview } from "./queries.ts";
 import { buildDocument } from "./testing.ts";
 
@@ -9,8 +10,10 @@ const addEntity: Command = { type: "addExternalEntity", args: { id: "ee-a", occu
 describe("getFindings (SPEC.md section 4.2)", () => {
   test("runs the built-in profile, and a profile when one is given", () => {
     const doc = buildDocument([create]);
-    expect(getFindings(doc)).toEqual([]);
-    expect(getFindings(doc, {})).toEqual([]);
+    const allOff = Object.fromEntries(Object.keys(builtInProfile).map((id) => [id, { level: "off" as const, block: false }]));
+    expect(getFindings(doc).length).toBeGreaterThan(0);
+    expect(getFindings(doc, {})).toEqual(getFindings(doc));
+    expect(getFindings(doc, allOff)).toEqual([]);
   });
 });
 
@@ -18,13 +21,14 @@ describe("preview (SPEC.md section 4.2)", () => {
   test("applies the commands to a copy and gives the new document with its findings", () => {
     const doc = buildDocument([create]);
     const result = preview(doc, [addEntity]);
-    expect(result).toEqual({ ok: true, doc: buildDocument([create, addEntity]), findings: [] });
+    const after = buildDocument([create, addEntity]);
+    expect(result).toEqual({ ok: true, doc: after, findings: getFindings(after) });
     expect(Object.keys(doc.elements)).toEqual(["d-ctx", "p0"]);
   });
 
   test("an empty list gives the document as it is", () => {
     const doc = buildDocument([create]);
-    expect(preview(doc, [])).toEqual({ ok: true, doc, findings: [] });
+    expect(preview(doc, [])).toEqual({ ok: true, doc, findings: getFindings(doc) });
   });
 
   test("stops at the first refusal and gives its index, code and message and no document", () => {
