@@ -5,6 +5,4 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./theme.css";
 import { showColourMode } from "./colourMode.ts";
 
-export { setColourMode, useColourMode, type ColourMode } from "./colourMode.ts";
-
 showColourMode();

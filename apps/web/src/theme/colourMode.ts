@@ -2,7 +2,7 @@
 // the student's own choice, kept in this browser only.
 import { useSyncExternalStore } from "react";
 
-export type ColourMode = "light" | "dark";
+type ColourMode = "light" | "dark";
 
 const storageKey = "diagramble.colour-mode";
 const darkQuery = "(prefers-color-scheme: dark)";
@@ -59,7 +59,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The mode on screen, for what CSS variables cannot reach, such as React Flow's colorMode. */
+/** The mode on screen, for the colour switch to show which one is checked. */
 export function useColourMode(): ColourMode {
   return useSyncExternalStore(subscribe, colourMode);
 }

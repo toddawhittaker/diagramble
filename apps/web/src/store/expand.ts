@@ -4,7 +4,7 @@
 // picks the same flows and elements the command does.
 import { diagramShowing, elementById, type ProjectDocument } from "@diagramble/model";
 
-export type ExpandCommand = {
+type ExpandCommand = {
   type: "expandProcess";
   args: {
     processId: string;

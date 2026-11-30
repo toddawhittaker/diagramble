@@ -1,9 +1,10 @@
 import type { Id } from "@diagramble/model";
+import { useEffect, useRef } from "react";
 import { Button } from "react-aria-components";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { dispatch, useCanRedo, useCanUndo, useDocument } from "../store/hooks.ts";
 import { diagramPath, diagramTitle } from "./tree.ts";
-import { diagramPathname, type DiagramView } from "./view.ts";
+import { diagramPathname, wantsHeadingFocus, type DiagramView } from "./view.ts";
 
 type Props = { diagramId: Id; view: DiagramView };
 
@@ -11,6 +12,13 @@ type Props = { diagramId: Id; view: DiagramView };
 export function PageHeader({ diagramId, view }: Props) {
   const doc = useDocument();
   const path = diagramPath(doc, diagramId);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const location = useLocation();
+  // After Expand or Open diagram the old view is gone, so the focus starts again at the new
+  // page's heading rather than at the top of the document (WCAG 2.4.3).
+  useEffect(() => {
+    if (wantsHeadingFocus(location.state)) heading.current?.focus();
+  }, [location.key, location.state]);
   return (
     <div className="page-header">
       <div className="page-header-text">
@@ -27,7 +35,7 @@ export function PageHeader({ diagramId, view }: Props) {
             ))}
           </ol>
         </nav>
-        <h1 className="page-title">{diagramTitle(doc, diagramId)}</h1>
+        <h1 className="page-title" ref={heading} tabIndex={-1}>{diagramTitle(doc, diagramId)}</h1>
       </div>
       <div className="page-header-controls">
         <nav aria-label="View" className="switch">

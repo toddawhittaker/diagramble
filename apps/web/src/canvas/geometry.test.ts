@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   boundingBox, center, clipToRect, CONTROL_FLOW_OFFSET, CONTROL_FLOW_SPREAD, controlFlowStart, END_MARGIN,
-  freeEndSpot, halfway, linePoints, nearestSide, NOTE_SIZE, pathThrough, rectAround, STACK_GAP, UNATTACHED_SIZE,
+  contains, freeEndSpot, halfway, linePoints, offsetLine, PARALLEL_GAP, pointAlong, nearestSide, NOTE_SIZE, pathThrough, rectAround, STACK_GAP, UNATTACHED_SIZE,
   type Rect,
 } from "./geometry.ts";
 
@@ -143,5 +143,47 @@ describe("halfway", () => {
   test("is the only point of a line with no length", () => {
     expect(halfway([{ x: 4, y: 4 }, { x: 4, y: 4 }])).toEqual({ x: 4, y: 4 });
     expect(halfway([])).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("pointAlong", () => {
+  test("is the given fraction of the way along the line, by length", () => {
+    const line = [{ x: 0, y: 0 }, { x: 0, y: 30 }, { x: 10, y: 30 }];
+    expect(pointAlong(line, 0)).toEqual({ x: 0, y: 0 });
+    expect(pointAlong(line, 0.75)).toEqual({ x: 0, y: 30 });
+    expect(pointAlong(line, 1)).toEqual({ x: 10, y: 30 });
+  });
+});
+
+test("contains is true only strictly inside the rectangle", () => {
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+  expect(contains(rect, { x: 5, y: 5 })).toBe(true);
+  expect(contains(rect, { x: 10, y: 5 })).toBe(false);
+  expect(contains(rect, { x: 5, y: -1 })).toBe(false);
+});
+
+describe("offsetLine", () => {
+  const left = { x: 0, y: 0, width: 100, height: 100 };
+  const right = { x: 300, y: 0, width: 100, height: 100 };
+
+  test("moves a line sideways, staying on each box's edge", () => {
+    expect(offsetLine(left, right, left, right, PARALLEL_GAP)).toEqual([
+      { x: 100, y: 50 + PARALLEL_GAP }, { x: 300, y: 50 + PARALLEL_GAP },
+    ]);
+  });
+
+  test("the same offset on the line back runs on the same side of the way between the boxes", () => {
+    expect(offsetLine(right, left, left, right, PARALLEL_GAP)).toEqual([
+      { x: 300, y: 50 + PARALLEL_GAP }, { x: 100, y: 50 + PARALLEL_GAP },
+    ]);
+  });
+
+  test("shrinks an offset too big for the boxes", () => {
+    const [start] = offsetLine(left, right, left, right, 500);
+    expect(start?.y).toBe(90);
+  });
+
+  test("falls back to a plain line between boxes with one centre", () => {
+    expect(offsetLine(left, left, left, left, 10)).toEqual([{ x: 50, y: 50 }, { x: 50, y: 50 }]);
   });
 });

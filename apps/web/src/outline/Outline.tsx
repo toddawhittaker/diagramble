@@ -7,12 +7,14 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import {
   Button, Dialog, GridList, GridListItem, Heading, Modal, ModalOverlay,
 } from "react-aria-components";
-import { expandCommand } from "./expand.ts";
+import { expandCommand } from "../store/expand.ts";
+import { KIND_NAMES } from "../store/kinds.ts";
+import { StatusLine, useStatusMessage } from "../status/StatusLine.tsx";
 import {
   AddItemForm, ControlFlowForm, FlowForm, RenameForm, type Dispatch,
 } from "./forms.tsx";
 import {
-  buildOutline, controlSentence, flowSentence, itemSentence, KIND_NAMES,
+  buildOutline, controlSentence, flowSentence, itemSentence,
   type ControlRow, type FlowRow, type ItemRow,
 } from "./rows.ts";
 
@@ -41,7 +43,6 @@ const KEY_BAR: [string, string][] = [
   ["N", "Add item"],
   ["F", "Add flow"],
   ["Delete", "Remove"],
-  ["?", "All keys"],
 ];
 const ALL_KEYS: [string, string][] = [
   ["↑ ↓", "Move between the rows of a list"],
@@ -64,7 +65,7 @@ function fromTextField(target: EventTarget): boolean {
 export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>(null);
-  const [status, setStatus] = useState("");
+  const [status, say] = useStatusMessage();
   const [showKeys, setShowKeys] = useState(false);
   // The row (or list) to focus once the next render has put it on the page.
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
@@ -93,7 +94,6 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
     return () => cancelAnimationFrame(frame);
   }, [focusTarget]);
 
-  const say = (message: string) => setStatus(message);
   const close = (rowId: string, message: string) => {
     setMode(null);
     if (message !== "") say(message);
@@ -109,11 +109,16 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
       if (!trial.ok) return say(trial.message);
       return setMode({ type: "confirmDelete", row });
     }
+    let after = doc;
     for (const occurrenceId of row.occurrenceIds) {
       const result = dispatch({ type: "removeOccurrence", args: { occurrenceId } });
       if (!result.ok) return say(result.message);
+      after = result.session.doc;
     }
-    say(`Removed ${row.label} from this diagram; it is still in the project.`);
+    // SPEC.md 4.1: removeOccurrence takes the flows attached to it on this diagram too.
+    const flowsGone = outline.flows.length - buildOutline(after, diagramId).flows.length;
+    const withFlows = flowsGone === 0 ? "" : ` and its ${flowsGone === 1 ? "one flow" : `${flowsGone} flows`}`;
+    say(`Removed ${row.label}${withFlows} from this diagram; ${row.label} is still in the project.`);
     setFocusTarget(nextRow(outline.items, row.id) ?? "items");
   };
 
@@ -137,7 +142,7 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
     const command = expandCommand(doc, row.id, makeId);
     const result = dispatch(command);
     if (!result.ok) return say(result.message);
-    onOpenDiagram((command.args as { diagramId: string }).diagramId);
+    onOpenDiagram(command.args.diagramId);
   };
 
   const openForm = (next: Mode) => {
@@ -176,7 +181,7 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
 
   return (
     <div className="outline" ref={rootRef}>
-      <p className="outline-status" role="status">{status}</p>
+      <StatusLine className="outline-status" message={status} />
 
       <OutlineList
         name="items"
@@ -271,7 +276,7 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
           ))}
         </ul>
         <button type="button" aria-expanded={showKeys} aria-keyshortcuts="?" onClick={() => setShowKeys((s) => !s)}>
-          All keys
+          <kbd aria-hidden="true">?</kbd> <span>All keys</span>
         </button>
         {showKeys && (
           <dl className="outline-all-keys" aria-label="All keys">
@@ -283,13 +288,14 @@ export function Outline({ doc, diagramId, dispatch, makeId, onOpenDiagram }: Pro
       </footer>
 
       <ModalOverlay
+        className="outline-confirm-overlay"
         isDismissable
         isOpen={mode?.type === "confirmDelete"}
         onOpenChange={(open) => {
           if (!open && mode?.type === "confirmDelete") close(mode.row.id, "");
         }}
       >
-        <Modal>
+        <Modal className="outline-confirm-modal">
           <Dialog role="alertdialog" className="outline-confirm">
             {mode?.type === "confirmDelete" && (
               <>

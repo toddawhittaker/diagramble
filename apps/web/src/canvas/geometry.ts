@@ -17,6 +17,8 @@ export const STACK_GAP = 12;
 export const CONTROL_FLOW_OFFSET = 64;
 /** The space between the starts of several control flows into one process. */
 export const CONTROL_FLOW_SPREAD = 28;
+/** The space between two flow lines drawn side by side between the same two symbols. */
+export const PARALLEL_GAP = 28;
 
 export type FreeEnd = "offDiagram" | "unattached";
 
@@ -129,10 +131,15 @@ function round(n: number): number {
 
 /** The point halfway along the line, by length; where a flow's label goes. */
 export function halfway(points: readonly Point[]): Point {
+  return pointAlong(points, 0.5);
+}
+
+/** The point the given fraction of the way along the line, by length. */
+export function pointAlong(points: readonly Point[], fraction: number): Point {
   const first = points[0];
   if (first === undefined) return { x: 0, y: 0 };
   const lengths = points.slice(1).map((p, i) => distance(points[i] as Point, p));
-  let remaining = lengths.reduce((a, b) => a + b, 0) / 2;
+  let remaining = lengths.reduce((a, b) => a + b, 0) * fraction;
   for (const [i, length] of lengths.entries()) {
     const a = points[i] as Point;
     const b = points[i + 1] as Point;
@@ -143,6 +150,41 @@ export function halfway(points: readonly Point[]): Point {
     remaining -= length;
   }
   return first;
+}
+
+export function contains(rect: Rect, point: Point): boolean {
+  return point.x > rect.x && point.x < rect.x + rect.width && point.y > rect.y && point.y < rect.y + rect.height;
+}
+
+/** Where the ray from a point inside the rectangle, going the given way, leaves it. */
+function exitPoint(rect: Rect, from: Point, way: Point): Point {
+  const along = (start: number, low: number, size: number, step: number) =>
+    step > 0 ? (low + size - start) / step : step < 0 ? (low - start) / step : Infinity;
+  const t = Math.min(along(from.x, rect.x, rect.width, way.x), along(from.y, rect.y, rect.height, way.y));
+  return Number.isFinite(t) ? { x: from.x + way.x * t, y: from.y + way.y * t } : from;
+}
+
+/**
+ * A straight line between two boxes, moved sideways by the offset so that several lines
+ * between the same two boxes run side by side. A positive offset moves it to the left of
+ * the way from `first` to `second`, whichever box the line starts at. The offset shrinks
+ * when the boxes are too small to hold it.
+ */
+export function offsetLine(source: Rect, target: Rect, first: Rect, second: Rect, offset: number): Point[] {
+  const a = center(first);
+  const b = center(second);
+  const length = distance(a, b);
+  if (length === 0) return linePoints({ rect: source }, { rect: target }, []);
+  const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
+  const room = (r: Rect) => Math.abs(normal.x) * r.width / 2 + Math.abs(normal.y) * r.height / 2;
+  const limit = 0.8 * Math.min(room(source), room(target));
+  const shift = Math.max(-limit, Math.min(limit, offset));
+  const s = center(source);
+  const t = center(target);
+  const from = { x: s.x + normal.x * shift, y: s.y + normal.y * shift };
+  const to = { x: t.x + normal.x * shift, y: t.y + normal.y * shift };
+  const way = { x: to.x - from.x, y: to.y - from.y };
+  return [exitPoint(source, from, way), exitPoint(target, to, { x: -way.x, y: -way.y })];
 }
 
 function distance(a: Point, b: Point): number {

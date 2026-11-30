@@ -8,10 +8,13 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode,
+} from "react";
+import { expandCommand } from "../store/expand.ts";
 import { newId } from "../store/ids.ts";
+import { StatusLine, useStatusMessage, type StatusMessage } from "../status/StatusLine.tsx";
 import { buildDiagram } from "./diagram.ts";
-import { expandCommand } from "./expand.ts";
 import { edgeTypes, type FlowEdge } from "./FlowEdge.tsx";
 import type { Point } from "./geometry.ts";
 import { CanvasActionsContext, nodeTypes, type CanvasActions, type EndNode, type SymbolNode } from "./nodes.tsx";
@@ -35,20 +38,34 @@ type Props = {
   children?: ReactNode;
   flowProps?: CanvasFlowProps;
   /** The status line's sentence, when the tools share it; otherwise the canvas keeps its own. */
-  message?: string;
+  message?: StatusMessage;
   onMessage?: (message: string) => void;
 };
 
-// When an id is already taken, the browser makes new ones and sends the command again
-// (SPEC.md 3.2); a second clash in a row is all but impossible.
-const ID_ATTEMPTS = 3;
+const SYMBOL_KEYS =
+  "Press Enter or Space to select it, then use the arrow keys to move it. Hold Shift to move it further. Escape lets go of it.";
 
+// React Flow reads the keyboardDisabled description while the keyboard is on and the
+// default one while it is off, so both carry ours; its own speaks of a Delete that is off here.
 const ARIA_LABELS = {
-  "node.a11yDescription.default":
-    "Press Enter or Space to select it, then use the arrow keys to move it. Hold Shift to move it further.",
+  "node.a11yDescription.default": SYMBOL_KEYS,
+  "node.a11yDescription.keyboardDisabled": SYMBOL_KEYS,
   "edge.a11yDescription.default": "A flow line. Change its data and its ends in the outline.",
   "node.a11yDescription.ariaLiveMessage": ({ direction }: { direction: string }) => `Moved ${direction}.`,
 };
+
+/**
+ * React Flow lets go of a selected symbol on Escape and blurs it too, which drops the focus
+ * to the page's start; the focus goes straight back to the symbol (WCAG 2.4.3).
+ */
+function keepFocusOnEscape(event: KeyboardEvent) {
+  const target = event.target;
+  if (event.key !== "Escape" || !(target instanceof HTMLElement) || !target.classList.contains("react-flow__node")) return;
+  const refocus = () => queueMicrotask(() => target.focus());
+  target.addEventListener("blur", refocus, { once: true });
+  // React Flow blurs on the next frame; a later blur is the student's own, and stands.
+  requestAnimationFrame(() => requestAnimationFrame(() => target.removeEventListener("blur", refocus)));
+}
 
 export function DiagramCanvas({
   doc, diagramId, dispatch, onOpenDiagram, makeId = newId, children, flowProps, ...status
@@ -58,9 +75,11 @@ export function DiagramCanvas({
   const dragging = useRef(new Set<string>());
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [ownMessage, setOwnMessage] = useState("");
+  const [ownMessage, setOwnMessage] = useStatusMessage();
   const message = status.message ?? ownMessage;
   const setMessage = status.onMessage ?? setOwnMessage;
+  // The accessible name of each symbol on show, to say which one was selected.
+  const labels = useRef(new Map<string, string>());
   const latest = useRef({ doc, dispatch, onOpenDiagram, makeId, setMessage });
   useLayoutEffect(() => {
     latest.current = { doc, dispatch, onOpenDiagram, makeId, setMessage };
@@ -98,6 +117,9 @@ export function DiagramCanvas({
         if (change.dragging !== true && !dragging.current.has(change.id)) settler.touch(change.id);
       }
       const selections = changes.getByType("select");
+      const picked = selections.find((change) => change.selected)?.id;
+      const label = picked === undefined ? undefined : labels.current.get(picked);
+      if (label !== undefined) latest.current.setMessage(`Selected ${label}.`);
       if (selections.length > 0) {
         setSelected((before) => {
           const after = new Set(before);
@@ -114,8 +136,10 @@ export function DiagramCanvas({
   );
 
   const onNodeDragStart = useCallback<OnNodeDrag<SymbolNode | EndNode>>((_event, _node, nodes) => {
+    // A keyboard move still waiting is its own undo step, not part of the drag.
+    settler.flush();
     for (const node of nodes) dragging.current.add(node.id);
-  }, []);
+  }, [settler]);
 
   const onNodeDragStop = useCallback<OnNodeDrag<SymbolNode | EndNode>>(
     (_event, _node, nodes) => {
@@ -132,25 +156,18 @@ export function DiagramCanvas({
     () => ({
       openDiagram: (id) => latest.current.onOpenDiagram(id),
       expand(processId) {
-        for (let attempt = 0; attempt < ID_ATTEMPTS; attempt += 1) {
-          const { doc, dispatch, onOpenDiagram, makeId } = latest.current;
-          const command = expandCommand(doc, processId, makeId);
-          const result = dispatch(command);
-          if (result.ok) {
-            onOpenDiagram(command.args.diagramId);
-            return;
-          }
-          if (result.code !== "idInUse") {
-            latest.current.setMessage(result.message);
-            return;
-          }
-        }
+        const { doc, dispatch, onOpenDiagram, makeId, setMessage } = latest.current;
+        const command = expandCommand(doc, processId, makeId);
+        const result = dispatch(command);
+        if (result.ok) onOpenDiagram(command.args.diagramId);
+        else setMessage(result.message);
       },
     }),
     [],
   );
 
   const view = buildDiagram(doc, diagramId, moved.current);
+  labels.current = new Map(view.symbols.map((symbol) => [symbol.id, symbol.label]));
   const nodes: (SymbolNode | EndNode)[] = [
     ...view.symbols.map((symbol): SymbolNode => ({
       id: symbol.id,
@@ -191,7 +208,7 @@ export function DiagramCanvas({
 
   return (
     <CanvasActionsContext value={actions}>
-      <section className="canvas" aria-label="Diagram canvas" onBlur={() => settler.flush()}>
+      <section className="canvas" aria-label="Diagram canvas" onBlur={() => settler.flush()} onKeyDownCapture={keepFocusOnEscape}>
         <ReactFlow<SymbolNode | EndNode, FlowEdge>
           nodes={nodes}
           edges={edges}
@@ -211,9 +228,7 @@ export function DiagramCanvas({
           <ZoomControl />
           {children}
         </ReactFlow>
-        <p className="canvas-status" role="status">
-          {message}
-        </p>
+        <StatusLine className="canvas-status" message={message} />
       </section>
     </CanvasActionsContext>
   );

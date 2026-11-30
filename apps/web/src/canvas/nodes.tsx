@@ -56,7 +56,7 @@ function ProcessAction({ symbol }: { symbol: SymbolView }) {
   );
 }
 
-export function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
+function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
   const { symbol } = data;
   switch (symbol.kind) {
     case "process":
@@ -87,7 +87,7 @@ export function SymbolNodeView({ data }: NodeProps<SymbolNode>) {
 }
 
 /** A note for an off-diagram end, a dot for an unattached end, nothing for a control flow's start. */
-export function EndNodeView({ data }: NodeProps<EndNode>) {
+function EndNodeView({ data }: NodeProps<EndNode>) {
   const { end } = data;
   const shape =
     end.kind === "offDiagram" ? <div className="end-note">{end.text}</div>

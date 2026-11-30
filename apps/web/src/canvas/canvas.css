@@ -20,6 +20,7 @@
    page's, so the theme's light and dark switch reaches it. */
 .canvas .react-flow {
   color-scheme: inherit;
+  --xy-background-color: var(--canvas-paper);
 }
 
 .canvas .react-flow__node:focus-visible {
@@ -75,7 +76,10 @@
   padding: 4px 8px;
 }
 
+/* At least 24 by 24 pixels, the smallest target WCAG 2.5.8 allows. */
 .symbol-action {
+  min-block-size: 24px;
+  min-inline-size: 24px;
   margin-block-end: 6px;
   padding: 1px 8px;
   border: 1px solid var(--canvas-ink);
@@ -241,4 +245,11 @@
 
 .canvas .canvas-handle {
   visibility: hidden;
+}
+
+/* Windows forced colours drop the theme's colours; the selection keeps a system colour. */
+@media (forced-colors: active) {
+  .canvas .react-flow__node.selected > .symbol {
+    outline: 3px solid Highlight;
+  }
 }

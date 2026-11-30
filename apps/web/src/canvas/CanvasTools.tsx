@@ -1,16 +1,19 @@
 // The canvas with its tool strip and the Tidy button (docs/SPEC.md section 4.1,
 // docs/mockups/BRIEFS.md section 3). A symbol tool places a symbol where the canvas is
 // clicked; Data flow connects two symbols by drag; Control flow starts a clicked process.
-// Each asks for a name first and sends one command; every refusal is said in the canvas's
-// status line. The outline is the keyboard path to the same edits.
+// Move moves a clicked symbol to the next point clicked, the single-pointer way to move one
+// (WCAG 2.5.7). Each sends one command; every refusal is said in the canvas's status line.
+// The outline is the keyboard path to the same edits.
 import {
   ConnectionMode, Panel, ReactFlowProvider, useReactFlow,
   type IsValidConnection, type OnConnect, type NodeMouseHandler,
 } from "@xyflow/react";
 import { occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Button, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { newId } from "../store/ids.ts";
+import { KIND_NAMES } from "../store/kinds.ts";
+import { useStatusMessage } from "../status/StatusLine.tsx";
 import { buildDiagram } from "./diagram.ts";
 import { DiagramCanvas, type CanvasFlowProps } from "./DiagramCanvas.tsx";
 import { runLayout } from "./elk.ts";
@@ -18,7 +21,7 @@ import type { Point } from "./geometry.ts";
 import { layoutGraph, tidyMoves } from "./tidy.ts";
 import { CarriesField, NameField, ToolDialog } from "./ToolDialog.tsx";
 import {
-  addControlFlowCommand, addFlowCommand, addSymbolCommand, dataChoices, isSymbolTool, TOOLS,
+  addControlFlowCommand, addFlowCommand, addSymbolCommand, dataChoices, isSymbolTool, moveToCommand, TOOLS,
   type SymbolTool, type Tool,
 } from "./tools.ts";
 import "./tools.css";
@@ -36,11 +39,7 @@ type Asking =
   | { kind: "flow"; source: string; target: string }
   | { kind: "control"; target: string };
 
-const KIND_WORDS: Record<SymbolTool, string> = {
-  process: "process",
-  dataStore: "data store",
-  externalEntity: "external entity",
-};
+const kindWord = (tool: SymbolTool) => KIND_NAMES[tool].toLowerCase();
 
 export function CanvasTools(props: Props) {
   return (
@@ -54,13 +53,29 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   const flow = useReactFlow();
   const [tool, setTool] = useState<Tool>("select");
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useStatusMessage();
   const [tidying, setTidying] = useState(false);
+  // The symbol the Move tool has picked up, by occurrence id, with its accessible name.
+  const [moving, setMoving] = useState<{ id: string; label: string } | null>(null);
 
   const choose = (next: Tool) => {
     setTool(next);
+    setMoving(null);
     setMessage(TOOLS.find((t) => t.id === next)?.hint ?? "");
   };
+
+  // Escape puts down the Move tool, and whatever it picked up, without moving anything.
+  useEffect(() => {
+    if (tool !== "move") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setTool("select");
+      setMoving(null);
+      setMessage("Move cancelled; nothing moved.");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tool, setMessage]);
 
   // Each tool makes one thing, then hands back to Select.
   const send = (command: Command, done: string) => {
@@ -75,11 +90,27 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
   const onConnect: OnConnect = (c) => setAsking({ kind: "flow", source: c.source, target: c.target });
 
   const onPaneClick = (event: MouseEvent) => {
+    const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    if (tool === "move") return moveTo(at);
     if (!isSymbolTool(tool)) return;
-    setAsking({ kind: "symbol", tool, at: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }) });
+    setAsking({ kind: "symbol", tool, at });
+  };
+
+  const moveTo = (at: Point) => {
+    const occurrence = moving === null ? undefined : occurrenceById(doc, moving.id);
+    if (moving === null || occurrence === undefined) return setMessage("Click the symbol to move first.");
+    setMoving(null);
+    send(moveToCommand(occurrence, at), `Moved ${moving.label}.`);
   };
 
   const onNodeClick: NodeMouseHandler = (_event, node) => {
+    if (tool === "move") {
+      if (node.type !== "symbol") return;
+      const label = node.ariaLabel ?? "the symbol";
+      setMoving({ id: node.id, label });
+      setMessage(`Click where ${label} goes. Escape cancels.`);
+      return;
+    }
     if (tool !== "controlFlow") return;
     const occurrence = occurrenceById(doc, node.id);
     if (occurrence === undefined || doc.elements[occurrence.elementId]?.kind !== "process") {
@@ -157,13 +188,13 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
       </Panel>
       {asking?.kind === "symbol" && (
         <ToolDialog
-          title={`Add a ${KIND_WORDS[asking.tool]}`}
-          submit={`Add ${KIND_WORDS[asking.tool]}`}
+          title={`Add a ${kindWord(asking.tool)}`}
+          submit={`Add ${kindWord(asking.tool)}`}
           onCancel={() => setAsking(null)}
           onConfirm={(name) =>
             send(
               addSymbolCommand(asking.tool, { id: makeId(), occurrenceId: makeId(), diagramId, name, at: asking.at }),
-              `Added the ${KIND_WORDS[asking.tool]} ${name.trim() === "" ? "with no name" : name.trim()}.`,
+              `Added the ${kindWord(asking.tool)} ${name.trim() === "" ? "with no name" : name.trim()}.`,
             )
           }
           field={(text, setText) => <NameField label="Name" text={text} onChange={setText} />}

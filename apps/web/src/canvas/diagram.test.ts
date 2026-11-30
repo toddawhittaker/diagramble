@@ -1,8 +1,8 @@
-import { applyInSession, startSession, type ProjectDocument } from "@diagramble/model";
+import { applyInSession, startSession, type Command, type ProjectDocument } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
 import { buildDiagram, type DiagramView } from "./diagram.ts";
-import { contextOnly, shop } from "./fixture.ts";
-import { boundingBox, CONTROL_FLOW_OFFSET, NOTE_SIZE } from "./geometry.ts";
+import { contextOnly, shop } from "./test-fixture.ts";
+import { boundingBox, contains, CONTROL_FLOW_OFFSET, NOTE_SIZE, type Point, type Rect } from "./geometry.ts";
 
 function flowNamed(view: DiagramView, text: string) {
   const flow = view.flows.find((f) => f.text === text);
@@ -95,6 +95,56 @@ describe("data flows", () => {
 // SPEC.md 3.3 and 3.5: on a child diagram, an end at a process outside is a note such as
 // "To Process 2", and an end not yet attached is drawn at the diagram's edge. Neither
 // writes anything to the model.
+// Two flows between the same two symbols must both be seen, with their labels apart.
+describe("flows between the same two symbols", () => {
+  function onEdge(rect: Rect, p: Point): boolean {
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+    const inX = p.x >= rect.x - 0.01 && p.x <= rect.x + rect.width + 0.01;
+    const inY = p.y >= rect.y - 0.01 && p.y <= rect.y + rect.height + 0.01;
+    return (inX && (near(p.y, rect.y) || near(p.y, rect.y + rect.height))) ||
+      (inY && (near(p.x, rect.x) || near(p.x, rect.x + rect.width)));
+  }
+
+  test("are drawn side by side, each ending on its symbols' edges, with their labels apart", () => {
+    const { store, level0 } = shop();
+    const run = (command: Command) => expect(store.dispatch(command).ok).toBe(true);
+    run({ type: "addFlow", args: { id: "f-done", routeId: "r-done", diagramId: level0, sourceId: "groom", targetId: "book", dataId: "d-done", newDataName: "Groomed" } });
+    const view = buildDiagram(store.getSession().doc, level0);
+    const there = flowNamed(view, "Booked Slot");
+    const back = flowNamed(view, "Groomed");
+    const book = view.symbols.find((s) => s.name === "Book Visit")?.rect as Rect;
+    const groom = view.symbols.find((s) => s.name === "Groom Pet")?.rect as Rect;
+    // Book Visit sits straight above Groom Pet, so the two lines are upright and apart.
+    expect(there.points[0]?.x).not.toBe(back.points[1]?.x);
+    expect(Math.abs((there.points[0]?.x ?? 0) - (back.points[1]?.x ?? 0))).toBeGreaterThanOrEqual(20);
+    for (const [flow, from, to] of [[there, book, groom], [back, groom, book]] as const) {
+      expect(onEdge(from, flow.points[0] as Point)).toBe(true);
+      expect(onEdge(to, flow.points[1] as Point)).toBe(true);
+    }
+    expect(Math.abs(there.labelAt.y - back.labelAt.y)).toBeGreaterThanOrEqual(20);
+  });
+
+  test("a single flow between two symbols stays on the line between their centres", () => {
+    const { store, level0 } = shop();
+    const view = buildDiagram(store.getSession().doc, level0);
+    const slot = flowNamed(view, "Booked Slot");
+    expect(slot.points).toEqual([{ x: 280, y: 120 }, { x: 280, y: 300 }]);
+  });
+
+  test("a label that would sit on a symbol moves along its line", () => {
+    const { store, level0 } = shop();
+    // A store across the middle of the line from Book Visit down to Groom Pet.
+    expect(store.dispatch({
+      type: "addDataStore",
+      args: { id: "mid", occurrenceId: "mid-o", diagramId: level0, name: "Middle", x: 180, y: 182, width: 200, height: 56 },
+    }).ok).toBe(true);
+    const view = buildDiagram(store.getSession().doc, level0);
+    const slot = flowNamed(view, "Booked Slot");
+    expect(view.symbols.some((s) => contains(s.rect, slot.labelAt))).toBe(false);
+    expect(slot.labelAt.x).toBe(280);
+  });
+});
+
 describe("ends with no symbol", () => {
   test("an off-diagram end is a note outside the symbols' box, and the inner end is unattached", () => {
     const { store, child } = shop();

@@ -1,5 +1,6 @@
 // The frame every screen shares (docs/mockups/BRIEFS.md 1.1): the top bar, the navigator,
 // and the main area with the page header over the open view.
+import { useEffect } from "react";
 import { Link, Outlet, useMatch, useParams } from "react-router";
 import { useDocument } from "../store/hooks.ts";
 import { ColourSwitch } from "./ColourSwitch.tsx";
@@ -14,6 +15,10 @@ export function Frame() {
   const doc = useDocument();
   const { diagramId } = useParams();
   const view: DiagramView = useMatch("/diagrams/:diagramId/outline") === null ? "canvas" : "outline";
+  const title = pageTitle(diagramId === undefined ? undefined : isDiagram(doc, diagramId) ? diagramTitle(doc, diagramId) : null, view);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   return (
     <div className="frame">
       <header className="topbar">
@@ -42,13 +47,20 @@ export function Frame() {
   );
 }
 
+/** The window's title (WCAG 2.4.2): the diagram and the view, then the product. */
+function pageTitle(diagram: string | null | undefined, view: DiagramView): string {
+  if (diagram === undefined) return "Diagramble";
+  if (diagram === null) return "Diagram not found · Diagramble";
+  return `${diagram} · ${view === "outline" ? "Outline" : "Canvas"} · Diagramble`;
+}
+
 function MissingDiagram() {
   const doc = useDocument();
   const top = doc.settings.topDiagramId;
   return (
     <div className="missing">
       <h1 className="page-title">This diagram does not exist</h1>
-      <p>The link may be out of date, or the diagram was deleted.</p>
+      <p>Its process may have been deleted, or the Expand that made it undone; Redo brings an undone Expand back.</p>
       {top !== null && (
         <p>
           <Link to={diagramPathname(top, "canvas")}>Open {diagramTitle(doc, top)}</Link>

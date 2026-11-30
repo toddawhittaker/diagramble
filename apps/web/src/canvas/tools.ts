@@ -1,14 +1,17 @@
 // The canvas's tool strip (docs/SPEC.md section 4.1, docs/mockups/BRIEFS.md section 3): the
-// six tools, and the one command each sends once the student has named what it makes.
+// seven tools, and the one command each sends once the student has named what it makes or
+// picked where it goes.
 import type { Command, ProjectDocument } from "@diagramble/model";
+import type { SymbolKind } from "../store/kinds.ts";
 import { SYMBOL_SIZE } from "../store/sizes.ts";
 import type { Point } from "./geometry.ts";
 
-export type SymbolTool = keyof typeof SYMBOL_SIZE;
-export type Tool = "select" | SymbolTool | "dataFlow" | "controlFlow";
+export type SymbolTool = SymbolKind;
+export type Tool = "select" | "move" | SymbolTool | "dataFlow" | "controlFlow";
 
 export const TOOLS: readonly { id: Tool; label: string; hint: string }[] = [
   { id: "select", label: "Select", hint: "" },
+  { id: "move", label: "Move", hint: "Click the symbol to move, then click where it goes. Escape cancels." },
   { id: "process", label: "Process", hint: "Click the canvas where the process goes." },
   { id: "dataStore", label: "Data store", hint: "Click the canvas where the data store goes." },
   { id: "externalEntity", label: "External entity", hint: "Click the canvas where the external entity goes." },
@@ -99,6 +102,20 @@ export function addControlFlowCommand(
       targetId: doc.views.occurrences[args.targetOccurrenceId]?.elementId ?? "",
       targetOccurrenceId: args.targetOccurrenceId,
       name: args.event.trim(),
+    },
+  };
+}
+
+/** Moves a symbol, keeping its size, so that it is centred on the clicked point. */
+export function moveToCommand(occurrence: { id: string; width: number; height: number }, at: Point): Command {
+  return {
+    type: "moveOccurrence",
+    args: {
+      occurrenceId: occurrence.id,
+      x: Math.round(at.x - occurrence.width / 2),
+      y: Math.round(at.y - occurrence.height / 2),
+      width: occurrence.width,
+      height: occurrence.height,
     },
   };
 }
