@@ -125,6 +125,16 @@ describe("opening a menu", () => {
     expect(page.getByRole("menu").all()).toHaveLength(1);
   });
 
+  test("a second right-click straight after the first opens a menu too", async () => {
+    await show();
+    rightClick(emptySpot());
+    await expect.element(menu()).toHaveAccessibleName("Canvas actions");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu()).not.toBeInTheDocument();
+    expect(rightClick(centre(groom().element()))).toBe(true);
+    await expect.element(menu()).toHaveAccessibleName("Actions for Process 2 Groom Pet");
+  });
+
   test("a data store's menu has no control flow and no Expand", async () => {
     await show();
     rightClick(centre(visits().element()));
@@ -186,6 +196,18 @@ describe("opening a menu", () => {
     touch("pointerup", at);
     await wait(550);
     await expect.element(menu()).not.toBeInTheDocument();
+  });
+
+  test("a browser's own long-press contextmenu opens one menu, and the click after it does nothing", async () => {
+    await show();
+    const at = emptySpot();
+    touch("pointerdown", at);
+    await wait(300);
+    expect(rightClick(at)).toBe(true);
+    await expect.element(menu()).toHaveAccessibleName("Canvas actions");
+    await wait(400);
+    expect(page.getByRole("menu").all()).toHaveLength(1);
+    touch("pointerup", at);
   });
 
   test("a long press on the empty canvas opens the canvas menu", async () => {

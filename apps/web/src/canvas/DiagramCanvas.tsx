@@ -234,7 +234,7 @@ export function DiagramCanvas({
     const target = event.target;
     // The menu keys: the Menu key, or Shift+F10, on a focused symbol or the focused canvas.
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
-      if (openMenu(target, null)) {
+      if (openWithoutPointer(target, null)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -271,8 +271,9 @@ export function DiagramCanvas({
 
   useImperativeHandle(ref, () => ({ settle: settler.flush, pressDot: actions.pressDot, expand: actions.expand }), [settler, actions]);
 
-  // Opening a menu drops a waiting data flow, or the next click on a symbol would end it.
+  // When a key or a long press last opened a menu, for the contextmenu event that may follow.
   const openedAt = useRef(-Infinity);
+  // Opening a menu drops a waiting data flow, or the next click on a symbol would end it.
   const openMenu = (target: EventTarget, at: Point | null): boolean => {
     const canvas = section.current;
     if (onMenu === undefined || canvas === null || !(target instanceof Element)) return false;
@@ -287,17 +288,30 @@ export function DiagramCanvas({
     } else {
       return false;
     }
-    openedAt.current = performance.now();
     if (linkingFrom !== null) cancelLink();
     onMenu(request);
     return true;
+  };
+  const openWithoutPointer = (target: EventTarget, at: Point | null): boolean => {
+    const opened = openMenu(target, at);
+    if (opened) openedAt.current = performance.now();
+    return opened;
   };
   const recentlyOpened = () => performance.now() - openedAt.current < SAME_REQUEST_MS;
 
   const onContextMenu = (event: MouseEvent) => {
     if (onMenu === undefined) return;
-    if (recentlyOpened()) return event.preventDefault();
-    if (openMenu(event.target, { x: event.clientX, y: event.clientY })) event.preventDefault();
+    if (recentlyOpened()) {
+      openedAt.current = -Infinity;
+      return event.preventDefault();
+    }
+    // A browser that opens its own menu on a long press says so before the press's timer.
+    const held = press.current !== null;
+    endPress();
+    if (openMenu(event.target, { x: event.clientX, y: event.clientY })) {
+      event.preventDefault();
+      if (held) swallowClick.current = true;
+    }
   };
 
   // A touch held still opens the menu where it is; the click that follows it does nothing.
@@ -316,7 +330,7 @@ export function DiagramCanvas({
     const target = event.target;
     const timer = window.setTimeout(() => {
       press.current = null;
-      if (openMenu(target, start)) swallowClick.current = true;
+      if (openWithoutPointer(target, start)) swallowClick.current = true;
     }, LONG_PRESS_MS);
     press.current = { start, timer, target };
   };
