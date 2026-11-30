@@ -62,6 +62,53 @@ export interface CourseMembersTable {
   last_launch_at: TimestampDefault;
 }
 
+/** A bigint column: pg reads it as a string; a number or a string writes it. */
+type Bigint = ColumnType<string, string | number, string | number>;
+/** A bigint with a database default: optional on insert. */
+type BigintDefault = ColumnType<string, string | number | undefined, string | number>;
+/** A jsonb column: read as the parsed value, written as a JSON string (an array would otherwise become a PostgreSQL array). */
+type Json = ColumnType<unknown, string, string>;
+
+/**
+ * A student's project (SPEC.md sections 3.6 and 3.9). `course_id` is null for a
+ * password account's own project. `version` is the `seq` of the last log row. The
+ * editing lease is `editor_session_id` and `editor_expires_at`, both null when free.
+ */
+export interface ProjectsTable {
+  id: Generated<string>;
+  owner_account_id: string;
+  course_id: string | null;
+  document: Json;
+  version: BigintDefault;
+  editor_session_id: ColumnType<string | null, string | null | undefined, string | null>;
+  editor_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: TimestampDefault;
+  saved_at: TimestampDefault;
+}
+
+/** Who a logged command came from (SPEC.md section 4.1). */
+export type CommandOrigin = "student" | "starter" | "ai";
+
+/** One applied command: the command, the patch it made and the inverse that undoes it. */
+export interface ProjectCommandsTable {
+  project_id: string;
+  seq: Bigint;
+  edit_session_id: string;
+  command: Json;
+  origin: CommandOrigin;
+  patch: Json;
+  inverse: Json;
+  created_at: TimestampDefault;
+}
+
+/** The whole document at one `seq`, so a replay starts near the end. */
+export interface ProjectSnapshotsTable {
+  project_id: string;
+  seq: Bigint;
+  document: Json;
+  created_at: TimestampDefault;
+}
+
 /** Every table the server owns. Later epics add theirs here. */
 export interface Database {
   accounts: AccountsTable;
@@ -70,4 +117,7 @@ export interface Database {
   lti_login_states: LtiLoginStatesTable;
   courses: CoursesTable;
   course_members: CourseMembersTable;
+  projects: ProjectsTable;
+  project_commands: ProjectCommandsTable;
+  project_snapshots: ProjectSnapshotsTable;
 }
