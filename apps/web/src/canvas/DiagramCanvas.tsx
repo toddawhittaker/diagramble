@@ -9,7 +9,8 @@ import {
 import "@xyflow/react/dist/base.css";
 import { occurrenceById, type Command, type ProjectDocument, type SessionResult } from "@diagramble/model";
 import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState,
+  type KeyboardEvent, type ReactNode, type Ref,
 } from "react";
 import { expandCommand } from "../store/expand.ts";
 import { newId } from "../store/ids.ts";
@@ -25,8 +26,15 @@ import "./canvas.css";
 /** What the tool strip changes on React Flow: how clicks and drags on the canvas behave. */
 export type CanvasFlowProps = Pick<
   ReactFlowProps<SymbolNode | EndNode, FlowEdge>,
-  "className" | "nodesDraggable" | "nodesConnectable" | "connectionMode" | "isValidConnection" | "onConnect" | "onPaneClick" | "onNodeClick"
+  | "className" | "elementsSelectable" | "nodesDraggable" | "nodesConnectable" | "connectionMode" | "isValidConnection"
+  | "onConnect" | "onPaneClick" | "onNodeClick"
 >;
+
+/** What the tools can ask of the canvas itself. */
+export type CanvasHandle = {
+  /** Commits a keyboard move still waiting for the keys to be quiet. */
+  settle: () => void;
+};
 
 type Props = {
   doc: ProjectDocument;
@@ -40,6 +48,7 @@ type Props = {
   /** The status line's sentence, when the tools share it; otherwise the canvas keeps its own. */
   message?: StatusMessage;
   onMessage?: (message: string) => void;
+  ref?: Ref<CanvasHandle>;
 };
 
 const SYMBOL_KEYS =
@@ -68,7 +77,7 @@ function keepFocusOnEscape(event: KeyboardEvent) {
 }
 
 export function DiagramCanvas({
-  doc, diagramId, dispatch, onOpenDiagram, makeId = newId, children, flowProps, ...status
+  doc, diagramId, dispatch, onOpenDiagram, makeId = newId, children, flowProps, ref, ...status
 }: Props) {
   // Where each symbol being moved is drawn until its move is committed, by occurrence id.
   const moved = useRef(new Map<string, Point>());
@@ -105,6 +114,7 @@ export function DiagramCanvas({
   const settler = useMemo(() => createSettler(commit), [commit]);
   // Leaving the diagram commits a keyboard move still waiting for the keys to be quiet.
   useEffect(() => () => settler.flush(), [settler]);
+  useImperativeHandle(ref, () => ({ settle: settler.flush }), [settler]);
 
   const onNodesChange = useCallback<OnNodesChange<SymbolNode | EndNode>>(
     (changes) => {

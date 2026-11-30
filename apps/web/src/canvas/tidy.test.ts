@@ -2,7 +2,7 @@ import type { ElkNode } from "elkjs/lib/elk-api";
 import { describe, expect, test } from "vitest";
 import { buildDiagram } from "./diagram.ts";
 import { shop } from "./test-fixture.ts";
-import { layoutGraph, tidyMoves } from "./tidy.ts";
+import { layoutGraph, refusalOf, tidyMoves } from "./tidy.ts";
 
 function level0View() {
   const world = shop();
@@ -79,5 +79,25 @@ describe("tidyMoves", () => {
 
   test("sends nothing for an empty layout", () => {
     expect(tidyMoves(level0View(), { id: "diagram" })).toEqual([]);
+  });
+});
+
+// Tidy sends every move or none (SPEC.md 3.5): the moves are tried in turn on a copy first.
+describe("refusalOf", () => {
+  const move = (occurrenceId: string, x: number) => ({
+    type: "moveOccurrence",
+    args: { occurrenceId, x, y: 0, width: 160, height: 120 },
+  });
+
+  test("is nothing when the model takes every move, and leaves the document alone", () => {
+    const world = shop();
+    const doc = world.store.getSession().doc;
+    expect(refusalOf(doc, [move("book-o", 10), move("groom-o", 400)])).toBeUndefined();
+    expect(doc.views.occurrences["book-o"]?.x).toBe(200);
+  });
+
+  test("is the model's reason when any move is refused, even the last", () => {
+    const doc = shop().store.getSession().doc;
+    expect(refusalOf(doc, [move("book-o", 10), move("gone", 0)])).toBe("That shape is not on any diagram.");
   });
 });
