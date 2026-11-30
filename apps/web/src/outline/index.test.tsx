@@ -37,7 +37,7 @@ test("shows the top diagram's items, and Expand goes to the child diagram's outl
   await expect.element(page.getByText("No items yet. Press N to add one.")).toBeVisible();
 });
 
-test("an address with no such diagram says so", async () => {
+test("an address with no such diagram says so, through the frame", async () => {
   open("/diagrams/nothere/outline");
-  await expect.element(page.getByText("Outline: this project has no diagram at this address.")).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 1, name: "This diagram does not exist" })).toBeVisible();
 });
