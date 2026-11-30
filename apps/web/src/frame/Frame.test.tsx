@@ -216,6 +216,11 @@ test("an ordinary link leaves the focus where it was", async () => {
 // WCAG 2.1.1 and the radio pattern: one Tab stop, on the checked mode.
 test("Tab into the colour switch lands on the checked mode", async () => {
   setColourMode("dark");
+  // The choice is kept in this browser; later test files expect none.
+  closers.push(() => {
+    localStorage.removeItem("diagramble.colour-mode");
+    delete document.documentElement.dataset.theme;
+  });
   open(`/diagrams/${top()}`);
   const dark = page.getByRole("radio", { name: "Dark" });
   await expect.element(dark).toBeChecked();
