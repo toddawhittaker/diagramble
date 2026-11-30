@@ -3,26 +3,35 @@ import {
   diagramShowing, elementById, flowsTouching,
   type DataFlow, type Element, type Id, type ProjectDocument,
 } from "@diagramble/model";
+import { compareText } from "../engine.ts";
 import type { RuleDefinition } from "../finding.ts";
 
 type Found = ReturnType<RuleDefinition["check"]>[number];
 
-/** The words a message uses for each kind; both kinds of data definition read alike. */
-const KIND_WORDS: Record<Element["kind"], string> = {
+/** The words a message uses for each kind. */
+export const KIND_WORDS: Record<Element["kind"], string> = {
   process: "process",
   externalEntity: "external entity",
   dataStore: "data store",
   dataFlow: "data flow",
   controlFlow: "control flow",
+  dataStructure: "data structure",
+  dataElement: "data element",
+  diagram: "diagram",
+};
+
+/**
+ * DFD-02 compares the names of data structures and data elements together, because they
+ * share one set of names, so a pair of mixed kinds is called two data definitions.
+ */
+const SAME_NAME_WORDS: Record<Element["kind"], string> = {
+  ...KIND_WORDS,
   dataStructure: "data definition",
   dataElement: "data definition",
-  diagram: "diagram",
 };
 
 /** Names are trimmed before any check, so a name of only spaces is empty. */
 const nameOf = (element: Element): string => element.name.trim();
-
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const allElements = (doc: ProjectDocument): Element[] => Object.values(doc.elements);
 
@@ -80,7 +89,7 @@ const sameName: RuleDefinition = {
     const groups = new Map<string, Element[]>();
     for (const e of allElements(doc)) {
       if (!NAMED_KINDS.includes(e.kind) || nameOf(e) === "") continue;
-      const key = `${KIND_WORDS[e.kind]}\n${nameOf(e).toLowerCase()}`;
+      const key = `${SAME_NAME_WORDS[e.kind]}\n${nameOf(e).toLowerCase()}`;
       groups.set(key, [...(groups.get(key) ?? []), e]);
     }
     const found: Found[] = [];
@@ -91,7 +100,10 @@ const sameName: RuleDefinition = {
           found.push({
             elementIds: [first.id, second.id],
             diagramId: null,
-            values: { kind: KIND_WORDS[first.kind], name: nameOf(first) },
+            values: {
+              kind: first.kind === second.kind ? KIND_WORDS[first.kind] : SAME_NAME_WORDS[first.kind],
+              name: nameOf(first),
+            },
           });
         }
       }

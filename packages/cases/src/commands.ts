@@ -4,12 +4,12 @@
 import type { Command } from "@diagramble/model";
 
 export const CONTEXT_DIAGRAM = "d-ctx";
-export const PROCESS_ZERO = "p0";
+const PROCESS_ZERO = "p0";
 
 const box = { x: 0, y: 0, width: 120, height: 80 };
 
 /** The description every case element gets. */
-export function describeAs(elementId: string, name: string): Command {
+function describeAs(elementId: string, name: string): Command {
   return { type: "describe", args: { elementId, description: `${name}, as this case uses it.` } };
 }
 

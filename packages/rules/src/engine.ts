@@ -6,7 +6,8 @@ import {
 import type { Finding, RuleDefinition } from "./finding.ts";
 import type { Profile } from "./profile.ts";
 
-function compareText(a: string, b: string): number {
+/** Plain code-unit order, the one comparison every rule sorts by, so no locale or map key order enters. */
+export function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 

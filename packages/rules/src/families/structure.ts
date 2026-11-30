@@ -2,11 +2,8 @@
 // it is about in elementIds, the diagram that shows it in diagramId, and the values the
 // message needs (section 5.1).
 import { diagramShowing, diagrams, elementById, type Id, type ProjectDocument } from "@diagramble/model";
+import { compareText } from "../engine.ts";
 import type { RuleDefinition } from "../finding.ts";
-
-function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 /** Each data store shown on a context diagram, once however many times it is drawn. */
 function storesOnContext(doc: ProjectDocument): { storeId: Id; diagramId: Id; name: string }[] {
@@ -19,7 +16,7 @@ function storesOnContext(doc: ProjectDocument): { storeId: Id; diagramId: Id; na
     const element = elementById(doc, occurrence.elementId);
     if (element?.kind !== "dataStore") continue;
     seen.add(element.id);
-    found.push({ storeId: element.id, diagramId: occurrence.diagramId, name: element.name });
+    found.push({ storeId: element.id, diagramId: occurrence.diagramId, name: element.name.trim() });
   }
   return found;
 }
@@ -40,7 +37,7 @@ function processCounts(doc: ProjectDocument): { diagramId: Id; kind: "context" |
 const dfd10: RuleDefinition = {
   id: "DFD-10",
   defaultSeverity: "error",
-  message: "The context diagram shows the data store {name}.",
+  message: "The context diagram shows {item}.",
   reason: "The context diagram shows the system as one process and only what lies outside it.",
   fix: "Move the data store to the level 0 diagram. If another system keeps this data, show that system as an external entity instead.",
   check: (doc) =>

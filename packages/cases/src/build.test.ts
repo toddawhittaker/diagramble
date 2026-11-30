@@ -5,7 +5,8 @@ import {
   type Element, type ProjectDocument,
 } from "@diagramble/model";
 import { describe, expect, test } from "vitest";
-import { buildCase, cases, type Case } from "./index.ts";
+import { buildDocument } from "@diagramble/rules/testing";
+import { cases, type Case } from "./index.ts";
 
 const IDS = [
   "A", "B1", "B2", "B3", "B4", "B5", "C0",
@@ -16,7 +17,7 @@ const caseById = (id: string): Case => {
   if (found === undefined) throw new Error(`No case ${id}`);
   return found;
 };
-const built = new Map(cases.map((c) => [c.id, buildCase(c)]));
+const built = new Map(cases.map((c) => [c.id, buildDocument(c.commands)]));
 const docOf = (id: string): ProjectDocument => built.get(id) as ProjectDocument;
 
 function label(doc: ProjectDocument, id: string | null): string {
@@ -56,11 +57,6 @@ describe("the list of cases (SPEC.md section 6)", () => {
     for (const testCase of cases) {
       expect(findViolations(docOf(testCase.id)), testCase.id).toEqual([]);
     }
-  });
-
-  test("buildCase names the case and command when a command is refused", () => {
-    const bad: Case = { id: "X", title: "bad", commands: [{ type: "addProcess", args: {} }], findings: [] };
-    expect(() => buildCase(bad)).toThrow(/Case X, command 0 \(addProcess\) was refused/);
   });
 
   test("every variant is its base followed by the changes, so the base is never edited", () => {
@@ -276,6 +272,7 @@ describe("the expected findings are well formed (SPEC.md section 5)", () => {
         } else if (["BAL-01", "BAL-03"].includes(finding.ruleId)) {
           expect(values.process, where).toBe(name(0));
           expect(values.data, where).toBe(name(1));
+          if (finding.ruleId === "BAL-03") expect(["enters", "leaves"], where).toContain(values.how);
           if (finding.ruleId === "BAL-01") {
             expect(values.missing, where).toBe(finding.elementIds.slice(2).map((id) => `"${elementById(doc, id)?.name}"`).join(", "));
           }

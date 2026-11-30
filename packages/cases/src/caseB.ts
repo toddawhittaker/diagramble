@@ -112,7 +112,7 @@ export const caseB: Case[] = [
     ],
     findings: [
       inputMissing("p1", "ds-appointment-request", REQUEST, SCHEDULE, ["ds-client-details"], ["Client Details"], "d-p1"),
-      crossesOnlyOnChild("p1", "ds-booking-info", "Booking Info", SCHEDULE, "d-p1"),
+      crossesOnlyOnChild("p1", "ds-booking-info", "Booking Info", SCHEDULE, "d-p1", "enters"),
     ],
   },
   {

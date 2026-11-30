@@ -129,8 +129,8 @@ export const caseC: Case[] = [
     [
       storeOnContext("st-d1", COURSES, CONTEXT_DIAGRAM),
       // One finding for the flow into process 1 and one for the flow out of process 2.
-      crossesOnlyOnChild("p0", "ds-course-record", "Course Record", "Registration System", "d-l0"),
-      crossesOnlyOnChild("p0", "ds-course-record", "Course Record", "Registration System", "d-l0"),
+      crossesOnlyOnChild("p0", "ds-course-record", "Course Record", "Registration System", "d-l0", "enters"),
+      crossesOnlyOnChild("p0", "ds-course-record", "Course Record", "Registration System", "d-l0", "leaves"),
     ],
   ),
   variant(

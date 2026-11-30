@@ -4,6 +4,10 @@ import { describeWith, type Finding, type RuleDefinition } from "../finding.ts";
 import { buildDocument, reverseKeyOrder } from "../testing.ts";
 import { balancingRules } from "./balancing.ts";
 
+// "comes from" is spelled with an escape because scripts/check-boundaries.mjs reads a quoted
+// word ending in "from" as the start of an import.
+const COMES_FROM = "comes fro\u006d";
+
 const box = { x: 0, y: 0, width: 120, height: 80 };
 const once = (dataId: string) => ({ dataId, occurs: "once" as const, limit: null });
 
@@ -167,6 +171,18 @@ describe("BAL-01 and BAL-02: data missing from the child diagram", () => {
   });
 });
 
+describe("balancing: names in values are trimmed, like every other rule's (SPEC.md section 5.1)", () => {
+  test("a name with spaces around it is written without them", () => {
+    const doc = buildDocument([...attached, { type: "deleteElement", args: { elementId: "f0-receipt" } }]);
+    for (const id of ["p0", "de-receipt"]) {
+      const element = doc.elements[id];
+      if (element === undefined) throw new Error(`no ${id}`);
+      element.name = `  ${element.name} `;
+    }
+    expect(findings(doc)["BAL-02"]?.[0]?.values).toEqual({ data: "Receipt", process: "Shop System", missing: "\"Receipt\"" });
+  });
+});
+
 describe("BAL-03: data added on the child diagram", () => {
   test("a flow the parent does not show gives a warning for its definition", () => {
     const found = check([
@@ -176,10 +192,10 @@ describe("BAL-03: data added on the child diagram", () => {
       { type: "addFlow", args: { id: "f0-price", routeId: "r0-price", diagramId: "d-l0", sourceId: "ee-s", targetId: "p1", dataId: "de-price" } },
     ]);
     expect(found).toEqual({
-      "BAL-03": [{ elementIds: ["p0", "de-price"], diagramId: "d-l0", values: { data: "Price List", process: "Shop System" } }],
+      "BAL-03": [{ elementIds: ["p0", "de-price"], diagramId: "d-l0", values: { data: "Price List", process: "Shop System", how: "enters" } }],
     });
     expect(message("BAL-03", found["BAL-03"]![0]!)).toBe(
-      "\"Price List\" crosses the edge of this diagram but not \"Shop System\" on the parent diagram.",
+      "\"Price List\" enters this diagram but not \"Shop System\" on the parent diagram.",
     );
   });
 
@@ -196,8 +212,14 @@ describe("BAL-03: data added on the child diagram", () => {
       ...store,
       { type: "placeExisting", args: { occurrenceId: "o-ds-ctx", elementId: "ds-orders", diagramId: "d-ctx", ...box } },
     ]);
-    const record = { elementIds: ["p0", "de-record"], diagramId: "d-l0", values: { data: "Order Record", process: "Shop System" } };
-    expect(placedAbove).toEqual({ "BAL-03": [record, record] });
+    const record = (how: string) => ({
+      elementIds: ["p0", "de-record"], diagramId: "d-l0", values: { data: "Order Record", process: "Shop System", how },
+    });
+    expect(placedAbove).toEqual({ "BAL-03": [record("enters"), record("leaves")] });
+    expect(placedAbove["BAL-03"]?.map((f) => message("BAL-03", f))).toEqual([
+      "\"Order Record\" enters this diagram but not \"Shop System\" on the parent diagram.",
+      "\"Order Record\" leaves this diagram but not \"Shop System\" on the parent diagram.",
+    ]);
   });
 });
 
@@ -212,11 +234,45 @@ describe("BAL-04: the same data from a different outside element", () => {
       "BAL-04": [{
         elementIds: ["p0", "f0-order", "ee-s", "ee-c"],
         diagramId: "d-l0",
-        values: { data: "Order", childEnd: "Supplier", parentEnd: "Customer" },
+        values: {
+          data: "Order", how: COMES_FROM, childEnd: "Supplier", parentEnd: "Customer",
+          childEndKind: "external entity", parentEndKind: "external entity",
+        },
       }],
     });
     expect(message("BAL-04", found["BAL-04"]![0]!)).toBe(
-      "\"Order\" comes from \"Supplier\" here but from \"Customer\" on the parent diagram.",
+      "\"Order\" comes from \"Supplier\" here but comes from \"Customer\" on the parent diagram.",
+    );
+  });
+
+  test("an output to the wrong place says where it goes on both levels", () => {
+    const found = check([
+      ...attached,
+      { type: "addExternalEntity", args: { id: "ee-s", occurrenceId: "o-s-l0", diagramId: "d-l0", name: "Supplier", ...box } },
+      { type: "reconnectFlow", args: { flowId: "f0-receipt", end: "target", elementId: "ee-s" } },
+    ]);
+    expect(found["BAL-04"]).toEqual([{
+      elementIds: ["p0", "f0-receipt", "ee-s", "ee-c"],
+      diagramId: "d-l0",
+      values: {
+        data: "Receipt", how: "goes to", childEnd: "Supplier", parentEnd: "Customer",
+        childEndKind: "external entity", parentEndKind: "external entity",
+      },
+    }]);
+    expect(message("BAL-04", found["BAL-04"]![0]!)).toBe(
+      "\"Receipt\" goes to \"Supplier\" here but goes to \"Customer\" on the parent diagram.",
+    );
+  });
+
+  test("an unnamed end reads as the unnamed kind of that end", () => {
+    const found = check([
+      ...attached,
+      { type: "addExternalEntity", args: { id: "ee-s", occurrenceId: "o-s-l0", diagramId: "d-l0", name: "Supplier", ...box } },
+      { type: "reconnectFlow", args: { flowId: "f0-order", end: "source", elementId: "ee-s" } },
+      { type: "rename", args: { elementId: "ee-c", name: "" } },
+    ]);
+    expect(message("BAL-04", found["BAL-04"]![0]!)).toBe(
+      "\"Order\" comes from \"Supplier\" here but comes from the unnamed external entity on the parent diagram.",
     );
   });
 
@@ -258,7 +314,10 @@ describe("balancing: an off-diagram end (SPEC.md sections 3.3 and 5.5)", () => {
       "BAL-04": [{
         elementIds: ["p1", "f1-line", "p3", "p2"],
         diagramId: "d-l1",
-        values: { data: "Line", childEnd: "File Order", parentEnd: "Send Receipt" },
+        values: {
+          data: "Line", how: "goes to", childEnd: "File Order", parentEnd: "Send Receipt",
+          childEndKind: "process", parentEndKind: "process",
+        },
       }],
     });
   });

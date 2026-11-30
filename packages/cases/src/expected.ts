@@ -4,6 +4,7 @@
 // item through `{name}`.
 import type { Command } from "@diagramble/model";
 import type { Finding } from "@diagramble/rules";
+import { quoteName } from "@diagramble/rules/testing";
 
 /** One case or variant of SPEC.md section 6: commands that build it and the findings it must give. */
 export type Case = { id: string; title: string; commands: Command[]; findings: Finding[] };
@@ -94,7 +95,7 @@ export const inputMissing = (
   found("BAL-01", "error", [processId, dataId, ...missingIds], childId, {
     data,
     process,
-    missing: missingNames.map((name) => `"${name}"`).join(", "),
+    missing: missingNames.map((name) => quoteName(name, "data definition")).join(", "),
   });
 
 /** BAL-03 on data that crosses the child diagram's edge but not the process's on the parent. */
@@ -104,4 +105,5 @@ export const crossesOnlyOnChild = (
   data: string,
   process: string,
   childId: string,
-): Finding => found("BAL-03", "warning", [processId, dataId], childId, { data, process });
+  how: "enters" | "leaves",
+): Finding => found("BAL-03", "warning", [processId, dataId], childId, { data, process, how });

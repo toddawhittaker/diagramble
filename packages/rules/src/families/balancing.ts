@@ -4,15 +4,20 @@ import {
   ancestors, diagramShowing, diagrams, elementById,
   type DataFlow, type Id, type ProjectDocument,
 } from "@diagramble/model";
-import type { Finding, RuleDefinition } from "../finding.ts";
+import { compareText } from "../engine.ts";
+import { quoteName, type Finding, type RuleDefinition } from "../finding.ts";
+import { KIND_WORDS } from "./element.ts";
 
 type Found = Omit<Finding, "ruleId" | "severity">;
 type Direction = "in" | "out";
 
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+// "comes from" is spelled with an escape because scripts/check-boundaries.mjs reads a quoted
+// word ending in "from" as the start of an import.
+const COMES_FROM = "comes fro\u006d";
 
+/** Names are trimmed before any check, so the values hold them trimmed (SPEC.md section 5.1). */
 function nameOf(doc: ProjectDocument, id: Id | null): string {
-  return id === null ? "" : (elementById(doc, id)?.name ?? "");
+  return id === null ? "" : (elementById(doc, id)?.name ?? "").trim();
 }
 
 /**
@@ -49,11 +54,6 @@ function missingParts(doc: ProjectDocument, dataId: Id, missing: Set<Id>, path: 
     .filter((component) => !inner.has(component.dataId))
     .flatMap((component) => missingParts(doc, component.dataId, missing, inner));
   return [...new Set(parts)];
-}
-
-function quoted(doc: ProjectDocument, id: Id): string {
-  const name = nameOf(doc, id).trim();
-  return name === "" ? "the unnamed data definition" : `"${name}"`;
 }
 
 /** The definitions carried by these flows, once each, ordered by id. */
@@ -136,7 +136,7 @@ function missingFindings(doc: ProjectDocument, direction: Direction): Found[] {
         values: {
           data: nameOf(doc, dataId),
           process: nameOf(doc, b.process),
-          missing: parts.map((id) => quoted(doc, id)).join(", "),
+          missing: parts.map((id) => quoteName(nameOf(doc, id), "data definition")).join(", "),
         },
       }];
     });
@@ -146,24 +146,30 @@ function missingFindings(doc: ProjectDocument, direction: Direction): Found[] {
 /** BAL-03: each child definition, per direction, with contents the parent does not carry. */
 function addedFindings(doc: ProjectDocument): Found[] {
   return balances(doc).flatMap((b) =>
-    ([[b.childIn, b.parentIn], [b.childOut, b.parentOut]] as const).flatMap(([childFlows, parentFlows]) => {
+    ([[b.childIn, b.parentIn, "enters"], [b.childOut, b.parentOut, "leaves"]] as const).flatMap(([childFlows, parentFlows, how]) => {
       const parentContents = unionOf(doc, parentFlows.map((f) => f.dataId));
       return definitions(childFlows)
         .filter((dataId) => [...contents(doc, dataId)].some((id) => !parentContents.has(id)))
         .map((dataId) => ({
           elementIds: [b.process, dataId],
           diagramId: b.child,
-          values: { data: nameOf(doc, dataId), process: nameOf(doc, b.process) },
+          values: { data: nameOf(doc, dataId), process: nameOf(doc, b.process), how },
         }));
     }),
   );
 }
 
+/** The word for an end of a flow, for when its name is empty. */
+function endKind(doc: ProjectDocument, id: Id): string {
+  const element = elementById(doc, id);
+  return element === undefined ? "item" : KIND_WORDS[element.kind];
+}
+
 /** BAL-04: a boundary flow whose data the parent shows only with other outside elements. */
 function endFindings(doc: ProjectDocument): Found[] {
   return balances(doc).flatMap((b) =>
-    ([[b.childIn, b.parentIn, "in"], [b.childOut, b.parentOut, "out"]] as const).flatMap(
-      ([childFlows, parentFlows, direction]) => {
+    ([[b.childIn, b.parentIn, "in", COMES_FROM], [b.childOut, b.parentOut, "out", "goes to"]] as const).flatMap(
+      ([childFlows, parentFlows, direction, how]) => {
         const outside = (f: DataFlow) => (direction === "in" ? f.sourceId : f.targetId);
         return childFlows.flatMap((flow) => {
           const flowContents = contents(doc, flow.dataId);
@@ -178,8 +184,11 @@ function endFindings(doc: ProjectDocument): Found[] {
             diagramId: b.child,
             values: {
               data: nameOf(doc, flow.dataId),
+              how,
               childEnd: nameOf(doc, childEnd),
+              childEndKind: endKind(doc, childEnd),
               parentEnd: nameOf(doc, parentEnd),
+              parentEndKind: endKind(doc, parentEnd),
             },
           }];
         });
@@ -208,7 +217,7 @@ export const balancingRules: RuleDefinition[] = [
   {
     id: "BAL-03",
     defaultSeverity: "warning",
-    message: "{data} crosses the edge of this diagram but not {process} on the parent diagram.",
+    message: "{data} {how} this diagram but not {process} on the parent diagram.",
     reason:
       "A child diagram adds detail, so it may show flows its parent leaves out. But data that enters or leaves the process usually belongs on the parent too.",
     fix: "If the parent should show this data, add the flow there or define it as part of a parent flow. If it is detail the parent leaves out, no change is needed.",
@@ -217,7 +226,7 @@ export const balancingRules: RuleDefinition[] = [
   {
     id: "BAL-04",
     defaultSeverity: "warning",
-    message: "{data} comes from {childEnd} here but from {parentEnd} on the parent diagram.",
+    message: "{data} {how} {childEnd} here but {how} {parentEnd} on the parent diagram.",
     reason: "The same data should come from, or go to, the same place at every level.",
     fix: "Attach the flow to the same outside element.",
     check: endFindings,

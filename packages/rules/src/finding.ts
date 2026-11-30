@@ -27,21 +27,40 @@ export type RuleDefinition = {
 
 // These placeholders hold the name of an item. They are written in double quotes, or as
 // "the unnamed <kind>" when the name is empty (SPEC.md section 5.2). Templates never
-// carry quote marks of their own. Every other placeholder is inserted as given.
+// carry quote marks of their own. Every other placeholder is inserted as given, except
+// {item}, which writes the item named by `values.kind` and `values.name` together.
+//
+// The kind of an unnamed item comes from the value named after its placeholder (`childEnd`
+// takes `childEndKind`), then from the table below, then, for {name}, from `values.kind`.
 const UNNAMED_KIND: Record<string, string> = { data: "data definition", process: "process" };
 const NAME_PLACEHOLDERS = ["name", "data", "process", "childEnd", "parentEnd"];
+
+/** A name in double quotes, or "the unnamed <kind>" when it is empty. */
+export function quoteName(name: string, kind: string): string {
+  const trimmed = name.trim();
+  return trimmed === "" ? `the unnamed ${kind}` : `"${trimmed}"`;
+}
+
+function unnamedKind(key: string, values: Finding["values"]): string {
+  const own = values[`${key}Kind`];
+  if (own !== undefined) return String(own);
+  return UNNAMED_KIND[key] ?? (key === "name" ? String(values.kind ?? "item") : "item");
+}
 
 function fill(template: string, values: Finding["values"]): string {
   // A count of one reads "1 process" (SPEC.md section 5.3).
   const counted = values.count === 1 ? template.replaceAll("{count} processes", "1 process") : template;
   return counted.replace(/\{(\w+)\}/g, (placeholder, key: string, offset: number) => {
+    if (key === "item") {
+      const kind = String(values.kind ?? "item");
+      const name = String(values.name ?? "").trim();
+      return name === "" ? `an unnamed ${kind}` : `the ${kind} "${name}"`;
+    }
     if (!Object.hasOwn(values, key)) return placeholder;
     const value = String(values[key]);
     if (!NAME_PLACEHOLDERS.includes(key)) return value;
-    const name = value.trim();
-    if (name !== "") return `"${name}"`;
-    const kind = UNNAMED_KIND[key] ?? (key === "name" ? String(values.kind ?? "item") : "item");
-    const phrase = `the unnamed ${kind}`;
+    const phrase = quoteName(value, unnamedKind(key, values));
+    if (!phrase.startsWith("the unnamed")) return phrase;
     const startsSentence = /(^|[.!?]\s+)$/.test(counted.slice(0, offset));
     return startsSentence ? phrase.charAt(0).toUpperCase() + phrase.slice(1) : phrase;
   });
