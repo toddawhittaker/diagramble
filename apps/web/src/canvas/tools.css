@@ -26,6 +26,9 @@
 
 .tool-strip button {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-block-size: 28px;
   padding-inline: 10px;
   border: 1px solid transparent;
@@ -36,6 +39,13 @@
   font-size: 0.875rem;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The icon takes the button's text colour, so it keeps the label's contrast in every state. */
+.tool-strip .tool-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .tool-strip button[data-hovered] {
