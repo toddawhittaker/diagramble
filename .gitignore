@@ -23,3 +23,7 @@ coverage/
 
 # The resume point of unfinished work; local to one machine
 /HANDOFF.md
+
+# Playwright's report and result folders.
+playwright-report/
+test-results/

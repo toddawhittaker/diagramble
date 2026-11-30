@@ -121,13 +121,13 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      # Fails when coverage falls below 75% (CLAUDE.md, "Testing rules").
-      - run: npm test
-      # The browser steps wait for the file they need.
+      # The component tests run in Chromium, so the browser comes first.
       - name: Install the browser for the browser tests
         if: hashFiles('apps/web/playwright.config.ts') != ''
         working-directory: apps/web
         run: npx playwright install --with-deps --only-shell chromium
+      # Fails when coverage falls below 75% (CLAUDE.md, "Testing rules").
+      - run: npm test
       - name: Run the browser tests
         if: hashFiles('apps/web/playwright.config.ts') != ''
         run: npm run test:browser
