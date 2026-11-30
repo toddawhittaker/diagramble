@@ -21,6 +21,7 @@ import { LayoutUnavailable, runLayout } from "./elk.ts";
 import type { Point } from "./geometry.ts";
 import { layoutGraph, refusalOf, tidyMoves } from "./tidy.ts";
 import { CarriesField, NameField, ToolDialog } from "./ToolDialog.tsx";
+import { ToolIcon } from "./ToolIcons.tsx";
 import {
   addControlFlowCommand, addFlowCommand, addSymbolCommand, dataChoices, isSymbolTool, moveToCommand, TOOLS,
   type Tool,
@@ -241,11 +242,13 @@ function ToolsOnCanvas({ doc, diagramId, dispatch, onOpenDiagram, makeId = newId
         >
           {TOOLS.map((t) => (
             <ToggleButton key={t.id} id={t.id}>
+              <ToolIcon name={t.id} />
               {t.label}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
         <Button className="tidy-button" isPending={tidying} onPress={() => void tidy()}>
+          <ToolIcon name="tidy" />
           Tidy this diagram
         </Button>
       </Panel>
