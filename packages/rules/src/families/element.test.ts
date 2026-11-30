@@ -97,7 +97,9 @@ describe("DFD-01: an item has no name (SPEC.md 5.2)", () => {
   });
 
   test("process 0 is reported on the context diagram", () => {
-    const findings = found("DFD-01", [{ ...create, args: { ...create.args, name: "" } } as Command]);
+    const findings = found("DFD-01", [
+      { type: "createProject", args: { name: "", contextDiagramId: "d-ctx", processId: "p0", occurrenceId: "o-p0" } },
+    ]);
     expect(findings).toEqual([{ elementIds: ["p0"], diagramId: "d-ctx", values: { kind: "process" } }]);
   });
 
