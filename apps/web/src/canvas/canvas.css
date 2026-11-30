@@ -1,0 +1,213 @@
+/* The canvas: Gane and Sarson symbols (docs/mockups/BRIEFS.md section 1.3). The shapes
+   are fixed here; colour, weight and type come from the theme's tokens
+   (docs/mockups/STYLES.md), with system colours where a token is missing. */
+
+.canvas {
+  --canvas-ink: var(--ink, CanvasText);
+  --canvas-paper: var(--paper, Canvas);
+  --canvas-muted: var(--muted, GrayText);
+  --canvas-select: var(--select, Highlight);
+  --canvas-line: 1.5px;
+  position: relative;
+  block-size: 100%;
+  min-block-size: 480px;
+  color: var(--canvas-ink);
+  background: var(--canvas-paper);
+}
+
+/* React Flow sets its own colour scheme from the system setting; the canvas follows the
+   page's, so the theme's light and dark switch reaches it. */
+.canvas .react-flow {
+  color-scheme: inherit;
+}
+
+.canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--canvas-select);
+  outline-offset: 3px;
+}
+
+.canvas .react-flow__node.selected > .symbol {
+  box-shadow: 0 0 0 3px var(--canvas-select);
+}
+
+.symbol {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  border: var(--canvas-line) solid var(--canvas-ink);
+  background: var(--canvas-paper);
+  color: var(--canvas-ink);
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
+.symbol-name {
+  overflow-wrap: anywhere;
+}
+
+.symbol-name.is-missing {
+  color: var(--canvas-muted);
+  font-style: italic;
+}
+
+/* A process: a rounded rectangle with its number in a band across the top. */
+.symbol-process {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.process-band {
+  align-self: stretch;
+  padding: 2px 8px;
+  border-block-end: var(--canvas-line) solid var(--canvas-ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.symbol-process .symbol-name {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+}
+
+.symbol-action {
+  margin-block-end: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--canvas-ink);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.symbol-action[data-focus-visible] {
+  outline: 2px solid var(--canvas-select);
+  outline-offset: 2px;
+}
+
+/* A data store: closed on the left, top and bottom, open on the right, with its label in a box. */
+.symbol-store {
+  display: flex;
+  align-items: stretch;
+  border-inline-end: none;
+}
+
+.store-tag {
+  display: grid;
+  place-items: center;
+  min-inline-size: 40px;
+  border-inline-end: var(--canvas-line) solid var(--canvas-ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.symbol-store .symbol-name {
+  display: flex;
+  align-items: center;
+  padding-inline: 8px;
+}
+
+/* An external entity: a plain square-cornered rectangle. */
+.symbol-entity {
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+  text-align: center;
+}
+
+.end-note {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 1px dashed var(--canvas-muted);
+  color: var(--canvas-ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.end-dot {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  border: var(--canvas-line) solid var(--canvas-ink);
+  border-radius: 50%;
+  background: var(--canvas-paper);
+}
+
+.canvas .flow-line {
+  stroke: var(--canvas-ink);
+  stroke-width: var(--canvas-line);
+}
+
+.canvas .flow-line.is-control {
+  stroke-dasharray: 2 4;
+}
+
+.canvas .react-flow__edge-text {
+  fill: var(--canvas-ink);
+  font-size: 0.8125rem;
+}
+
+.canvas .react-flow__edge-textbg {
+  fill: var(--canvas-paper);
+}
+
+.canvas .react-flow__edge:focus-visible .flow-line {
+  stroke: var(--canvas-select);
+  stroke-width: 3px;
+}
+
+.zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--canvas-muted);
+  background: var(--canvas-paper);
+}
+
+.zoom-button {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  border: none;
+  background: transparent;
+  color: var(--canvas-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.zoom-button[data-focus-visible] {
+  outline: 2px solid var(--canvas-select);
+}
+
+.zoom-level {
+  min-inline-size: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-status {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--canvas-ink);
+  background: var(--canvas-paper);
+}
+
+/* Kept in the page while empty, so a screen reader hears the sentence when it appears. */
+.canvas-status:empty {
+  padding: 0;
+  border: none;
+}
+
+.canvas .canvas-handle {
+  visibility: hidden;
+}
