@@ -1,5 +1,5 @@
-// The routes (EPIC-6.md ruling 8). `/` redirects to the top diagram's canvas and keeps the
-// query string, because the Canvas launch arrives at `/?course=<id>` (docs/SPEC.md section 1).
+// The routes. `/` redirects to the top diagram's canvas and keeps the query string, because
+// the Canvas launch arrives at `/?course=<id>` (docs/SPEC.md section 1, "Canvas launch").
 import { replace, type RouteObject } from "react-router";
 import { CanvasScreen } from "./canvas/index.tsx";
 import { Frame } from "./frame/index.tsx";

@@ -8,7 +8,7 @@ import { routes } from "./routes.tsx";
 import { createStore, newProjectSession } from "./store/store.ts";
 
 // SPEC.md 1, "Canvas launch": the launch arrives at /?course=<id>, so a redirect keeps the query.
-// EPIC-6.md ruling 8: / redirects to the top diagram's canvas; the outline is a path of its own.
+// / redirects to the top diagram's canvas; the outline is a path of its own.
 
 const closers: Array<() => void> = [];
 afterEach(() => {
