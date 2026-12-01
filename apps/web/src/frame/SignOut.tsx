@@ -1,6 +1,6 @@
 // Sign out, for a password account only (docs/SPEC.md section 1, "Sign-in"). A Canvas
-// launch has no button: inside Canvas's frame it would land on the sign-in page, which is
-// never shown in a frame.
+// launch has no button: a Canvas student signs in again by launching Diagramble from Canvas
+// (docs/SPEC.md section 1, "Canvas launch").
 //
 // The tab gives up its editing lease before the form goes (docs/SPEC.md section 3.9): once
 // the session has ended the server refuses the release, and signing straight back in would
