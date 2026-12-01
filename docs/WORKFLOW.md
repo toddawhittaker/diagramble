@@ -42,8 +42,10 @@ To run the app as it is deployed, put `POSTGRES_PASSWORD` (letters and digits on
 for example from `openssl rand -hex 32`, because it goes into a URL) and `APP_ORIGIN`
 in a `.env` file at the root, which Git ignores, and run `docker compose up -d --build`.
 The app listens on `127.0.0.1:3000` for a reverse proxy on the same host; the Compose
-network is named `diagramble`, so a proxy in another container can join it. Make an
-account with
+network is named `diagramble`, so a proxy in another container can join it.
+`TRUST_PROXY_HOPS` in `.env` is the number of proxies in front of the app, 1 by default;
+behind a Cloudflare Tunnel and Caddy it is 2, or every student counts as one address for
+the sign-in limits. Make an account with
 `docker compose exec app npm run account --workspace @diagramble/server -- make <username>`;
 the command prints the new password once. `set-password`, `disable` and `enable` work
 the same way, and `--stdin` reads a password instead of generating one.
