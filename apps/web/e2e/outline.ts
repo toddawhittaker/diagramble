@@ -2,6 +2,17 @@
 // pressed on what has it, as a student who cannot use a pointer would (WCAG 2.1.1).
 import { expect, type Locator, type Page } from "@playwright/test";
 
+/**
+ * Opens a new project of its own, as a launch for a new course: the save routes make the
+ * project on its first open (SPEC.md section 3.9), so no test sees another's work or its
+ * editing lease, and the address moves the course into the path.
+ */
+export async function openNewProject(page: Page): Promise<void> {
+  const course = crypto.randomUUID();
+  await page.goto(`/?course=${course}`);
+  await expect(page).toHaveURL(new RegExp(`/courses/${course}/diagrams/`));
+}
+
 /** Presses Tab until focus is on the target or inside it; a target Tab cannot reach fails the test. */
 export async function tabTo(page: Page, target: Locator, limit = 80): Promise<void> {
   for (let presses = 0; presses <= limit; presses += 1) {

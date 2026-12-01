@@ -2,10 +2,10 @@
 // connection dot, then a press on the symbol the flow goes to (SPEC.md section 3.5;
 // WCAG 2.5.7, dragging movements). The Carries dialog then names the data.
 import { expect, test } from "@playwright/test";
-import { addItem, focusItems, openCanvas, openOutline } from "./outline.ts";
+import { addItem, focusItems, openCanvas, openOutline, openNewProject } from "./outline.ts";
 
 test("clicking a connection dot and then another symbol adds a data flow", async ({ page }) => {
-  await page.goto("/");
+  await openNewProject(page);
   await openOutline(page);
   await focusItems(page);
   await addItem(page, "Customer");

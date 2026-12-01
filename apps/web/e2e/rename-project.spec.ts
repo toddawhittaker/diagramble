@@ -1,12 +1,14 @@
 // The project's name is renamed from the pencil in the top bar (SPEC.md sections 3.7 and
 // 4.1, renameProject).
 import { expect, test } from "@playwright/test";
+import { openNewProject } from "./outline.ts";
 
 test("the pencil renames the project and the top bar shows the new name", async ({ page }) => {
-  await page.goto("/");
+  await openNewProject(page);
   const bar = page.getByRole("banner");
   await expect(bar.getByText("Untitled project")).toBeVisible();
-  await expect(page).toHaveTitle("Context diagram · Canvas · Untitled project · Diagramble");
+  // A new project's name is empty, so the title names no project (SPEC.md section 3.7).
+  await expect(page).toHaveTitle("Context diagram · Canvas · Diagramble");
 
   await page.getByRole("button", { name: "Rename project" }).click();
   const field = page.getByRole("textbox", { name: "Project name" });

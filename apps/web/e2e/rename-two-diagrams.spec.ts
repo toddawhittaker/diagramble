@@ -3,15 +3,16 @@
 // The whole path is by keyboard, as the outline is meant to allow.
 import { expect, test } from "@playwright/test";
 import {
-  addFlow, addItem, focusItems, focusRow, openCanvas, openDiagram, openOutline, renameFocusedRow,
+  addFlow, addItem, focusItems, focusRow, openCanvas, openDiagram, openOutline, renameFocusedRow, openNewProject,
 } from "./outline.ts";
 
 test("renaming an external entity once changes its name on the context diagram and on level 0", async ({ page }) => {
-  await page.goto("/");
+  await openNewProject(page);
   await openOutline(page);
   await focusItems(page);
   await addItem(page, "Client");
-  await addFlow(page, "Booking", "Client", "0 Untitled project");
+  // A new project is made on the server with an empty name, which process 0 shares.
+  await addFlow(page, "Booking", "Client", "0 Unnamed process");
 
   // Expand process 0: the keyboard opens the new level 0 diagram in the outline.
   await focusRow(page, /^Items/, /^Process 0 /);
