@@ -81,6 +81,20 @@ test("the frame has a banner, a navigator and a main area", async () => {
   await expect.element(page.getByRole("main")).toBeInTheDocument();
 });
 
+// The whole project's findings sit beside the open view (docs/SPEC.md section 2).
+test("the frame holds the findings list beside the main area", async () => {
+  open(`/diagrams/${top()}`);
+  const aside = page.getByRole("complementary");
+  await expect.element(aside.getByRole("heading", { level: 2, name: /^Findings \d+$/ })).toBeInTheDocument();
+  expect(page.getByRole("main").element().contains(aside.element())).toBe(false);
+});
+
+// A frame with no launch has no course, so the password account's Sign out shows.
+test("the top bar ends with Sign out for a password account", async () => {
+  open(`/diagrams/${top()}`);
+  await expect.element(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+});
+
 test("the top bar names the product and the project", async () => {
   open(`/diagrams/${top()}`);
   const banner = page.getByRole("banner");

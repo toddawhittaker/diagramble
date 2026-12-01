@@ -1,12 +1,18 @@
-// The frame every screen shares (docs/mockups/BRIEFS.md 1.1): the top bar, the navigator,
-// and the main area with the page header over the open view.
+// The frame every screen shares (docs/mockups/BRIEFS.md 1.1): the top bar with the save
+// status, a notice under it when this tab may not edit (docs/SPEC.md section 3.9), the
+// navigator, the main area with the page header over the open view, and the whole
+// project's findings beside it (docs/SPEC.md section 2).
 import { useEffect } from "react";
 import { Link, Outlet, useMatch, useParams } from "react-router";
+import { FindingsList } from "../findings/FindingsList.tsx";
 import { useDocument } from "../store/hooks.ts";
 import { ColourSwitch } from "./ColourSwitch.tsx";
+import { EditingNotice } from "./EditingNotice.tsx";
 import { Navigator } from "./Navigator.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { ProjectName } from "./ProjectName.tsx";
+import { SaveStatus } from "./SaveStatus.tsx";
+import { SignOut } from "./SignOut.tsx";
 import { diagramTitle, isDiagram } from "./tree.ts";
 import { diagramPathname, type DiagramView } from "./view.ts";
 import { Wordmark } from "./Wordmark.tsx";
@@ -28,8 +34,11 @@ export function Frame() {
           <Wordmark />
         </Link>
         <ProjectName />
+        <SaveStatus />
         <ColourSwitch />
+        <SignOut />
       </header>
+      <EditingNotice />
       <Navigator current={diagramId} view={view} />
       <main className="frame-main">
         {diagramId === undefined ? (
@@ -45,6 +54,9 @@ export function Frame() {
           <MissingDiagram />
         )}
       </main>
+      <aside className="frame-findings">
+        <FindingsList />
+      </aside>
     </div>
   );
 }
