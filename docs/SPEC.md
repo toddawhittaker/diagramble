@@ -71,8 +71,9 @@ In scope:
 2. The DFD rules in section 5, including balancing through the dictionary. The app shows
    the whole project's findings as a plain list in a panel beside the view, each with its
    severity, rule code, message, reason and fix. The student can fold the panel and resize
-   it, by pointer or keyboard, and the browser remembers both; Release 1's problems panel
-   replaces it.
+   it by dragging its edge, by the keyboard, or by a single click on the edge that switches
+   between the default and the largest size; the browser remembers both. Release 1's
+   problems panel replaces it.
 3. The three test cases in section 6, passing as automated tests.
 4. A minimal canvas that shows one model on a context diagram and its child diagrams. It also
    edits: a tool strip (Select, Move, Process, Data store, External entity, Data flow and Control
