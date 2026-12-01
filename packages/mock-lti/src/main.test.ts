@@ -76,7 +76,7 @@ describe("the settings lines", () => {
       "LTI_DEPLOYMENT_ID=mock-deployment-1",
       "LTI_AUTH_URL=http://localhost:4000/authorize",
       "LTI_KEYS_URL=http://mock-lti:4000/jwks",
-      "LTI_FRAME_ORIGINS=http://localhost:4000",
+      "LTI_LAUNCH_ORIGINS=http://localhost:4000",
     ]);
     expect(lines[6]).toMatch(/^LTI_TOOL_KEY=.*openssl genpkey/);
   });
@@ -94,7 +94,7 @@ describe("starting the server", () => {
     expect(out).toContain(
       "roster service token endpoint: http://localhost:4000/token (informational; the tool's server has no setting for it)",
     );
-    for (const name of ["LTI_ISSUER", "LTI_CLIENT_ID", "LTI_DEPLOYMENT_ID", "LTI_AUTH_URL", "LTI_KEYS_URL", "LTI_FRAME_ORIGINS", "LTI_TOOL_KEY"]) {
+    for (const name of ["LTI_ISSUER", "LTI_CLIENT_ID", "LTI_DEPLOYMENT_ID", "LTI_AUTH_URL", "LTI_KEYS_URL", "LTI_LAUNCH_ORIGINS", "LTI_TOOL_KEY"]) {
       expect(out.some((line) => line.startsWith(`${name}=`))).toBe(true);
     }
     expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(200);

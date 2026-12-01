@@ -23,7 +23,7 @@ import { stateCookieName } from "./state.ts";
 
 export const PLATFORM = "https://canvas.mock.test";
 export const AUTH_URL = `${PLATFORM}/api/lti/authorize_redirect`;
-export const FRAME_ORIGINS = ["https://canvas.mock.test", "https://school.instructure.com"];
+export const LAUNCH_ORIGINS = ["https://canvas.mock.test", "https://school.instructure.com"];
 
 /** One RSA key for the whole test process; making one costs a moment. */
 const toolKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({
@@ -39,7 +39,7 @@ export function makeLtiSettings(): LtiSettings {
     deploymentId: DEPLOYMENT_ID,
     authUrl: AUTH_URL,
     keysUrl: `${PLATFORM}/api/lti/security/jwks`,
-    frameOrigins: FRAME_ORIGINS,
+    launchOrigins: LAUNCH_ORIGINS,
     toolKey,
   };
 }
@@ -102,7 +102,7 @@ export async function runLaunch(
     method: "GET",
     url: "/lti/login",
     query: { iss: PLATFORM, login_hint: person.sub, target_link_uri: `${toolUrl}/`, client_id: CLIENT_ID },
-    headers: { "sec-fetch-dest": "iframe" },
+    headers: { "sec-fetch-dest": "document" },
   });
   const location = login.headers.location;
   if (typeof location !== "string") throw new Error(`The login answered ${login.statusCode} with no redirect.`);

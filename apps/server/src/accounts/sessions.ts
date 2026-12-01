@@ -37,6 +37,11 @@ export function cookieName(settings: Pick<Settings, "appOrigin">): string {
   return `${hostPrefix(settings)}diagramble-session`;
 }
 
+/**
+ * The options of every session, a password's and a Canvas launch's alike: Diagramble
+ * always opens in a tab of its own, so the cookie is first-party and SameSite=Lax, never
+ * Partitioned (SPEC.md section 1, "Sign-in").
+ */
 export function cookieOptions(settings: Pick<Settings, "appOrigin">): SessionCookieOptions {
   return {
     httpOnly: true,
@@ -48,25 +53,8 @@ export function cookieOptions(settings: Pick<Settings, "appOrigin">): SessionCoo
 }
 
 /**
- * The options of a session made by a Canvas launch (SPEC.md section 1, "Canvas launch"):
- * SameSite=None so the cookie travels inside Canvas's frame, and Partitioned so the
- * browser keeps it only under the site that framed the app. Always Secure, which
- * SameSite=None requires; browsers treat localhost as secure.
- */
-export function launchCookieOptions(): SessionCookieOptions {
-  return {
-    httpOnly: true,
-    secure: true,
-    path: "/",
-    sameSite: "none",
-    partitioned: true,
-    maxAge: SESSION_SECONDS,
-  };
-}
-
-/**
- * The options that clear a cookie set with `options`: the same name, path, SameSite and
- * Partitioned (a browser matches on them), ending at once.
+ * The options that clear a cookie set with `options`: the same name, path and SameSite
+ * (a browser matches on them), ending at once.
  */
 export function clearingOptions(options: SessionCookieOptions): SessionCookieOptions {
   return { ...options, maxAge: 0, expires: new Date(0) };

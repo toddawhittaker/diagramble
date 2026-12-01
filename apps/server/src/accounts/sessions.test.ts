@@ -6,7 +6,6 @@ import {
   cookieOptions,
   hashToken,
   hostPrefix,
-  launchCookieOptions,
   newToken,
   SESSION_SECONDS,
 } from "./sessions.ts";
@@ -45,15 +44,13 @@ describe("the session cookie", () => {
   });
 });
 
-test("a launch session's cookie is Secure, HttpOnly, SameSite=None, Partitioned, Path=/ for 24 hours", () => {
-  expect(launchCookieOptions()).toEqual({
-    httpOnly: true,
-    secure: true,
-    path: "/",
-    sameSite: "none",
-    partitioned: true,
-    maxAge: SESSION_SECONDS,
-  });
+test("one cookie serves a password and a launch session: SameSite=Lax, never Partitioned or SameSite=None", () => {
+  for (const appOrigin of ["https://app.example.edu", "http://localhost:3000"]) {
+    const options = cookieOptions({ appOrigin });
+    expect(options.sameSite).toBe("lax");
+    expect(options.partitioned).toBeUndefined();
+    expect(options.maxAge).toBe(SESSION_SECONDS);
+  }
 });
 
 describe("hostPrefix", () => {
@@ -71,18 +68,6 @@ describe("clearingOptions", () => {
       secure: true,
       path: "/",
       sameSite: "lax",
-      maxAge: 0,
-      expires: new Date(0),
-    });
-  });
-
-  test("keeps Partitioned and SameSite=None for a launch cookie", () => {
-    expect(clearingOptions(launchCookieOptions())).toEqual({
-      httpOnly: true,
-      secure: true,
-      path: "/",
-      sameSite: "none",
-      partitioned: true,
       maxAge: 0,
       expires: new Date(0),
     });

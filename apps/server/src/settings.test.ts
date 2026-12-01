@@ -73,10 +73,10 @@ describe("readSettings", () => {
       LTI_DEPLOYMENT_ID: "1:abc",
       LTI_AUTH_URL: "https://sso.canvaslms.com/api/lti/authorize_redirect",
       LTI_KEYS_URL: "https://sso.canvaslms.com/api/lti/security/jwks",
-      LTI_FRAME_ORIGINS: "https://school.instructure.com",
+      LTI_LAUNCH_ORIGINS: "https://school.instructure.com",
       LTI_TOOL_KEY: TOOL_KEY,
     };
-    expect(readSettings({ ...good, ...lti }).lti).toMatchObject({ issuer: lti.LTI_ISSUER, frameOrigins: [lti.LTI_FRAME_ORIGINS] });
+    expect(readSettings({ ...good, ...lti }).lti).toMatchObject({ issuer: lti.LTI_ISSUER, launchOrigins: [lti.LTI_LAUNCH_ORIGINS] });
     expect(() => readSettings({ ...good, LTI_ISSUER: lti.LTI_ISSUER })).toThrow(/LTI_CLIENT_ID/);
   });
 });

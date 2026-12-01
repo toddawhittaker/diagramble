@@ -14,7 +14,7 @@ const good = {
   LTI_DEPLOYMENT_ID: "1:abcdef",
   LTI_AUTH_URL: "https://sso.canvaslms.com/api/lti/authorize_redirect",
   LTI_KEYS_URL: "https://sso.canvaslms.com/api/lti/security/jwks",
-  LTI_FRAME_ORIGINS: "https://school.instructure.com",
+  LTI_LAUNCH_ORIGINS: "https://school.instructure.com",
   LTI_TOOL_KEY: KEY,
 };
 const NAMES = Object.keys(good);
@@ -27,7 +27,7 @@ describe("readLtiSettings", () => {
       deploymentId: good.LTI_DEPLOYMENT_ID,
       authUrl: good.LTI_AUTH_URL,
       keysUrl: good.LTI_KEYS_URL,
-      frameOrigins: ["https://school.instructure.com"],
+      launchOrigins: ["https://school.instructure.com"],
       toolKey: KEY,
     });
   });
@@ -49,12 +49,12 @@ describe("readLtiSettings", () => {
     }
   });
 
-  test("takes several frame origins, separated by any spaces", () => {
+  test("takes several launch origins, separated by any spaces", () => {
     const s = readLtiSettings({
       ...good,
-      LTI_FRAME_ORIGINS: "  https://a.example.edu   https://b.example.edu\thttp://localhost:4000 ",
+      LTI_LAUNCH_ORIGINS: "  https://a.example.edu   https://b.example.edu\thttp://localhost:4000 ",
     });
-    expect(s?.frameOrigins).toEqual(["https://a.example.edu", "https://b.example.edu", "http://localhost:4000"]);
+    expect(s?.launchOrigins).toEqual(["https://a.example.edu", "https://b.example.edu", "http://localhost:4000"]);
   });
 
   test.each(NAMES.map((name) => [name]))("names %s when it is the only one missing", (name) => {
@@ -81,14 +81,14 @@ describe("readLtiSettings", () => {
     ["LTI_AUTH_URL", "http://localhost.example.edu/authorize"],
     ["LTI_KEYS_URL", "http://platform.example.edu/jwks"],
     ["LTI_KEYS_URL", "not a url"],
-    ["LTI_FRAME_ORIGINS", " "],
-    ["LTI_FRAME_ORIGINS", "https://school.instructure.com/"],
-    ["LTI_FRAME_ORIGINS", "https://school.instructure.com/path"],
-    ["LTI_FRAME_ORIGINS", "http://school.instructure.com"],
-    ["LTI_FRAME_ORIGINS", "*"],
-    ["LTI_FRAME_ORIGINS", "https://a.example.edu 'self'"],
-    ["LTI_FRAME_ORIGINS", "https://a.example.edu; script-src *"],
-    ["LTI_FRAME_ORIGINS", "https://a.example.edu,https://b.example.edu"],
+    ["LTI_LAUNCH_ORIGINS", " "],
+    ["LTI_LAUNCH_ORIGINS", "https://school.instructure.com/"],
+    ["LTI_LAUNCH_ORIGINS", "https://school.instructure.com/path"],
+    ["LTI_LAUNCH_ORIGINS", "http://school.instructure.com"],
+    ["LTI_LAUNCH_ORIGINS", "*"],
+    ["LTI_LAUNCH_ORIGINS", "https://a.example.edu 'self'"],
+    ["LTI_LAUNCH_ORIGINS", "https://a.example.edu; script-src *"],
+    ["LTI_LAUNCH_ORIGINS", "https://a.example.edu,https://b.example.edu"],
     ["LTI_TOOL_KEY", "not a key"],
     ["LTI_TOOL_KEY", pem(1024)],
     [

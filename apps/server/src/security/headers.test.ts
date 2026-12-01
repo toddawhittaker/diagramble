@@ -5,6 +5,7 @@
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createTestDb, type TestDb } from "../db/testing.ts";
+import { makeLtiSettings, PLATFORM } from "../lti/testing.ts";
 import { buildServer } from "../server.ts";
 import {
   HTTPS_COOKIE,
@@ -37,6 +38,7 @@ const DEFAULT_POLICY = [
 
 let testDb: TestDb;
 let app: FastifyInstance;
+let ltiApp: FastifyInstance;
 let token: string;
 
 beforeAll(async () => {
@@ -46,11 +48,16 @@ beforeAll(async () => {
     db: testDb.db,
     settings: makeSettings(HTTPS_ORIGIN, makeStaticDir()),
   });
+  ltiApp = await buildServer({
+    db: testDb.db,
+    settings: makeSettings(HTTPS_ORIGIN, makeStaticDir(), 0, makeLtiSettings()),
+  });
   token = await sessionToken(testDb.db, accounts.ada!, Date.now());
 });
 
 afterAll(async () => {
   await app.close();
+  await ltiApp.close();
   await testDb.drop();
 });
 
@@ -109,6 +116,47 @@ describe("every reply", () => {
     expect(response.statusCode).toBe(status);
     expect(response.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(directives(response)).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe("with the Canvas launch set up", () => {
+  const frameAncestors = (response: LightMyRequestResponse) =>
+    directives(response).find((d) => d.startsWith("frame-ancestors"));
+  const cookie = () => ({ cookie: `${HTTPS_COOKIE}=${token}` });
+  const login = { iss: PLATFORM, login_hint: "x", target_link_uri: `${HTTPS_ORIGIN}/` };
+
+  const refused: [string, () => Promise<LightMyRequestResponse>][] = [
+    ["the app's page", () => ltiApp.inject({ url: "/", headers: cookie() })],
+    ["the sign-in page", () => ltiApp.inject({ url: "/sign-in" })],
+    ["a 401", () => ltiApp.inject({ url: "/app.js" })],
+    ["the key set", () => ltiApp.inject({ url: "/lti/jwks" })],
+    ["a login", () => ltiApp.inject({ url: "/lti/login", query: login, headers: { "sec-fetch-dest": "document" } })],
+    ["a login that is not a navigation", () => ltiApp.inject({ url: "/lti/login", query: login, headers: { "sec-fetch-dest": "script" } })],
+    [
+      "a launch from the wrong origin",
+      () => ltiApp.inject({ method: "POST", url: "/lti/launch", headers: { origin: "https://evil.example" } }),
+    ],
+  ];
+
+  test.each(refused)("%s refuses framing", async (_name, send) => {
+    expect(frameAncestors(await send())).toBe("frame-ancestors 'none'");
+  });
+
+  test("only the framed-launch page may be framed", async () => {
+    const response = await ltiApp.inject({
+      url: "/lti/login",
+      query: login,
+      headers: { "sec-fetch-dest": "iframe" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(frameAncestors(response)).toBe("frame-ancestors *");
+    expect(directives(response)).toEqual([
+      "default-src 'none'",
+      "style-src 'self'",
+      "form-action 'none'",
+      "base-uri 'none'",
+      "frame-ancestors *",
+    ]);
   });
 });
 

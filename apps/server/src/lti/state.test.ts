@@ -19,15 +19,15 @@ describe("stateCookieName", () => {
 });
 
 describe("stateCookieOptions", () => {
-  test("is Secure, HttpOnly, SameSite=None, Partitioned, Path=/ and lasts as long as the state", () => {
+  test("is Secure, HttpOnly, SameSite=None, not Partitioned, Path=/ and lasts as long as the state", () => {
     expect(stateCookieOptions()).toEqual({
       httpOnly: true,
       secure: true,
       sameSite: "none",
-      partitioned: true,
       path: "/",
       maxAge: LOGIN_STATE_SECONDS,
     });
+    expect(stateCookieOptions().partitioned).toBeUndefined();
     expect(LOGIN_STATE_SECONDS).toBe(600);
   });
 });
