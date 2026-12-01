@@ -223,6 +223,30 @@ describe("idInUse", () => {
     expect(sent[3]?.body.command).toEqual({ type: "rename", args: { id: "x", name: "f1 is mine" } });
   });
 
+  test("replaces an id used as an object key, as expandProcess does, so the next command is not refused", async () => {
+    const { queue, sent, rewrites } = setup();
+    queue.enqueue({ type: "addFlow", args: { id: "f1", diagramId: "ctx" } });
+    queue.enqueue({
+      type: "expandProcess",
+      args: {
+        processId: "p0", diagramId: "d0",
+        flowIds: { f1: { flowId: "k1", routeId: "kr1" } },
+        occurrenceIds: { e1: "o1" },
+      },
+    });
+    await sent[0]?.answer({ kind: "idInUse", ids: ["f1"] });
+    expect(rewrites).toEqual([{ f1: "new1" }]);
+    await sent[1]?.answer(saved(42));
+    expect(sent[2]?.body.command).toEqual({
+      type: "expandProcess",
+      args: {
+        processId: "p0", diagramId: "d0",
+        flowIds: { new1: { flowId: "k1", routeId: "kr1" } },
+        occurrenceIds: { e1: "o1" },
+      },
+    });
+  });
+
   test("reports only the ids it actually replaced", async () => {
     const { queue, sent, rewrites } = setup();
     queue.enqueue({ type: "addFlow", args: { id: "f1", diagramId: "ctx" } });

@@ -59,6 +59,31 @@ describe("the deep-link fallback", () => {
     expect(response.body).not.toContain("Web build");
   });
 
+  test.each(["/API/x", "/Api/x", "/API%2Fx", "/api%2fx", "/%61pi/x", "/LTI/x", "/Lti", "/lti%2Flaunch", "/ASSETS/x.js", "/Assets/app.js", "/assets%2Fx.js"])(
+    "%s is never index.html, whatever its case or escapes",
+    async (url) => {
+      const response = await app.inject({ url, headers: HTML });
+      expect(response.statusCode).toBe(404);
+      expect(response.body).not.toContain("Web build");
+    },
+  );
+
+  // Fastify refuses an undecodable path with its own 400 before routing, so the fallback
+  // never sees one; the test pins that no such path is answered with index.html.
+  test("a path that does not decode is never index.html", async () => {
+    for (const url of ["/%E0", "/courses/%E0%A4/", "/%"]) {
+      const response = await app.inject({ url, headers: HTML });
+      expect(response.statusCode, url).toBeGreaterThanOrEqual(400);
+      expect(response.body).not.toContain("Web build");
+    }
+  });
+
+  test("an escaped page address that decodes to no API path still gets index.html", async () => {
+    const response = await app.inject({ url: "/courses/a%20b/", headers: HTML });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe(INDEX);
+  });
+
   test("a missing asset is 404, even when the browser asks for HTML", async () => {
     for (const headers of [{}, { accept: "*/*" }, { accept: "application/javascript" }, HTML]) {
       const response = await app.inject({ url: "/assets/x.js", headers });

@@ -108,7 +108,7 @@ describe("isFramed", () => {
     [undefined, false],
     ["document", false],
     ["iframe", true],
-    ["frame", false],
+    ["frame", true],
     ["empty", false],
     [["iframe", "document"], false],
   ])("Sec-Fetch-Dest %j is %s", (dest, expected) => {

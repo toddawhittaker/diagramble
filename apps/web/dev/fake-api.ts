@@ -23,7 +23,7 @@ export const LEASE_SECONDS = 60;
 export const MAX_COMMAND_BODY_BYTES = 256 * 1024;
 
 /** A stored document is at most this large; a save that would pass it is refused (SPEC.md section 3.6). */
-export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
 /** An undo or redo rebuilds its stacks from at most this many of the session's latest log rows. */
 const UNDO_WINDOW = 1000;
@@ -44,6 +44,7 @@ const commandBody = z.object({
 const editingBody = z.object({ editSessionId, action: z.enum(["heartbeat", "takeOver", "release"]) });
 
 const NO_PROJECT = "That project was not found.";
+const NO_COURSE_PROJECT = "This course has no project for you.";
 const TAKEN_OVER = "Another tab took over editing this project.";
 const BAD_REQUEST = "That request was not in the form the server expects.";
 const BODY_TOO_LARGE = `That change is larger than ${MAX_COMMAND_BODY_BYTES / 1024} KB, so it was not saved.`;
@@ -54,8 +55,11 @@ const UNSTORABLE = "That change holds a character that cannot be saved, so it wa
 /** A malformed id names no project. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** One request to a route under /api/projects/, with its body as the text the browser sent. */
-export type FakeRequest = { method: string; path: string; body: string };
+/**
+ * One request to a route under /api/projects/, with its body as the text the browser
+ * sent, or `null` when the body passed the largest size any route reads and was not kept.
+ */
+export type FakeRequest = { method: string; path: string; body: string | null };
 
 /** One reply: a status and, except for 204, the JSON body. */
 export type FakeReply = { status: number; body?: unknown };
@@ -88,7 +92,7 @@ function reply(status: number, body?: unknown): FakeReply {
   return body === undefined ? { status } : { status, body };
 }
 
-const notFound = (): FakeReply => reply(404, { code: "notFound", message: NO_PROJECT });
+const notFound = (message = NO_PROJECT): FakeReply => reply(404, { code: "notFound", message });
 const badRequest = (): FakeReply => reply(400, { code: "invalid", message: BAD_REQUEST });
 
 function byteLength(text: string): number {
@@ -192,6 +196,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeHandler {
   function open(body: unknown): FakeReply {
     const parsed = openBody.safeParse(body);
     if (!parsed.success) return badRequest();
+    // A course id that is not a UUID names no course, as on the server.
+    if (parsed.data.courseId !== null && !UUID.test(parsed.data.courseId)) return notFound(NO_COURSE_PROJECT);
     const key = parsed.data.courseId ?? "";
     let project = byCourse.get(key);
     if (project === undefined) {
@@ -295,7 +301,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeHandler {
 
     // The server refuses a body past its route's limit before reading it.
     const limit = isCommands ? MAX_COMMAND_BODY_BYTES : SMALL_BODY_BYTES;
-    if (byteLength(body) > limit) {
+    if (body === null || byteLength(body) > limit) {
       return reply(413, { code: "tooLarge", message: isCommands ? BODY_TOO_LARGE : SMALL_BODY_TOO_LARGE });
     }
     let parsed: unknown;
@@ -310,14 +316,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeHandler {
   };
 }
 
-/** Read a request's body as text, giving up on what is past `limit` bytes, which the handler refuses anyway. */
-async function readBody(request: Connect.IncomingMessage, limit: number): Promise<string> {
+/** Read a request's body as text, or `null` once it passes `limit` bytes, which no route reads. */
+async function readBody(request: Connect.IncomingMessage, limit: number): Promise<string | null> {
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
   for await (const chunk of request as AsyncIterable<Uint8Array | string>) {
     bytes += typeof chunk === "string" ? chunk.length : chunk.byteLength;
-    if (bytes > limit) return "x".repeat(limit + 1);
+    if (bytes > limit) return null;
     text += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
   }
   return text + decoder.decode();
@@ -331,16 +337,20 @@ export function fakeApiMiddleware(handler: FakeHandler = createFakeApi()): Conne
       next();
       return;
     }
-    void readBody(request, MAX_COMMAND_BODY_BYTES).then((body) => {
-      const answer = handler({ method: request.method ?? "GET", path, body }) ?? { status: 404 };
-      response.statusCode = answer.status;
-      if (answer.body === undefined) {
-        response.end();
-        return;
-      }
-      response.setHeader("Content-Type", "application/json; charset=utf-8");
-      response.end(JSON.stringify(answer.body));
-    });
+    void readBody(request, MAX_COMMAND_BODY_BYTES)
+      .then((body) => handler({ method: request.method ?? "GET", path, body }) ?? { status: 404 })
+      // A request the handler cannot read, such as an escape that does not decode, is a
+      // 400 as on the server, never a hung request.
+      .catch(badRequest)
+      .then((answer) => {
+        response.statusCode = answer.status;
+        if (answer.body === undefined) {
+          response.end();
+          return;
+        }
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.end(JSON.stringify(answer.body));
+      });
   };
 }
 

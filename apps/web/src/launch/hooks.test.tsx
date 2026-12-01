@@ -16,6 +16,9 @@ function Probe() {
   return <output>{`${state}|${pending}|${dropped}`}</output>;
 }
 
+const ONE = "1d4f7a52-3c8e-4b61-9f20-5a7e1c0d2b44";
+const TWO = "9a2e6c18-7d03-4e5f-8b14-2c6f0a1d3e77";
+
 const clock: Clock = { setTimeout: () => 0, clearTimeout: () => undefined };
 const handler = createFakeApi();
 const page = new EventTarget();
@@ -56,8 +59,8 @@ afterEach(() => {
 });
 
 test("useSaveStatus follows the queue as a change is saved", async () => {
-  const { store } = await launch("/courses/hooks-1/", fakeFetch);
-  expect(courseId()).toBe("hooks-1");
+  const { store } = await launch(`/courses/${ONE}/`, fakeFetch);
+  expect(courseId()).toBe(ONE);
   act(() => root.render(<Probe />));
   const text = () => host.querySelector("output")?.textContent;
   expect(text()).toBe("saved|0|0");
@@ -69,8 +72,8 @@ test("useSaveStatus follows the queue as a change is saved", async () => {
 });
 
 test("takeOver, retry and reloadProject reach the active launch", async () => {
-  await launch("/courses/hooks-2/", fakeFetch);
-  const second = await launch("/courses/hooks-2/", fakeFetch);
+  await launch(`/courses/${TWO}/`, fakeFetch);
+  const second = await launch(`/courses/${TWO}/`, fakeFetch);
   act(() => root.render(<Probe />));
   expect(host.querySelector("output")?.textContent).toBe("readOnly|0|0");
   await act(async () => {

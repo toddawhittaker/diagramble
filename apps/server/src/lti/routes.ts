@@ -5,7 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
 import type { Kysely } from "kysely";
-import { clearingOptions, cookieName, cookieOptions, endSession, startSession } from "../accounts/sessions.ts";
+import { clearingOptions, cookieName, cookieOptions, startSession } from "../accounts/sessions.ts";
 import { createLtiAccount, findLtiMethod } from "../accounts/store.ts";
 import type { Database } from "../db/schema.ts";
 import type { Settings } from "../settings.ts";
@@ -133,8 +133,9 @@ export function ltiRoutes(
     });
     await upsertMembership(db, { courseId, accountId: method.accountId, role: launch.role });
 
-    const sent = request.cookies[sessionCookie];
-    if (sent) await endSession(db, sent);
+    // The launch is a cross-site POST, which a browser sends without the Lax session
+    // cookie, so it cannot name the session it replaces. That session ends at its
+    // 24-hour limit (SPEC.md section 1, "Sign-in").
     const token = await startSession(db, method, new Date(now()));
     // The plug-in keeps one cookie per name, so the two lines are written here.
     return reply

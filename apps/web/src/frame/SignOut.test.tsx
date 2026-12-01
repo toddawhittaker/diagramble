@@ -10,6 +10,11 @@ import { SignOut } from "./SignOut.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// One course for each test, each a UUID, which the save routes require.
+const COURSE = {
+  signOutCanvas: "5d86d138-82c8-4dd3-8a98-0af091372a1c",
+};
+
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
@@ -45,7 +50,7 @@ test("a password account's Sign out posts to /sign-out", async () => {
 });
 
 test("a Canvas launch shows no Sign out", async () => {
-  await fakeLaunch("/courses/sign-out-canvas/", createFakeApi());
+  await fakeLaunch(`/courses/${COURSE.signOutCanvas}/`, createFakeApi());
   act(() => root.render(<SignOut />));
   expect(host.textContent).toBe("");
   await expect.element(page.getByRole("button", { name: "Sign out" })).not.toBeInTheDocument();

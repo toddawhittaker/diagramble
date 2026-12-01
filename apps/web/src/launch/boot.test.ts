@@ -12,6 +12,8 @@ import { HEARTBEAT_MS } from "../saving/editing.ts";
 import { createStore, newProjectSession, type Store } from "../store/store.ts";
 import { type Launch, type LaunchEnv, activeLaunch, readCourse, refusalFor, startLaunch } from "./boot.ts";
 
+const COURSE = "6f1c2a40-0b7e-4c52-9a77-3d1f0c5e8a11";
+
 type Hook = (path: string, body: string) => Response | undefined;
 
 function fetchOver(handler: FakeHandler, hook: Hook = () => undefined): typeof fetch {
@@ -176,11 +178,11 @@ describe("startLaunch", () => {
   test("opens the course's project and shows the saved document with nothing to undo", async () => {
     const handler = createFakeApi();
     const asked: string[] = [];
-    const tab = await openTab(fetchOver(handler, (path, body) => (asked.push(`${path} ${body}`), undefined)), "/?course=c-7");
-    expect(asked).toEqual(['/api/projects/open {"courseId":"c-7"}']);
-    expect(tab.replaced).toEqual(["/courses/c-7/"]);
-    expect(tab.launch).toMatchObject({ courseId: "c-7", basename: "/courses/c-7" });
-    expect(tab.store.getSession()).toEqual({ doc: await savedDocument(handler, "c-7"), undo: [], redo: [] });
+    const tab = await openTab(fetchOver(handler, (path, body) => (asked.push(`${path} ${body}`), undefined)), `/?course=${COURSE}`);
+    expect(asked).toEqual([`/api/projects/open {"courseId":"${COURSE}"}`]);
+    expect(tab.replaced).toEqual([`/courses/${COURSE}/`]);
+    expect(tab.launch).toMatchObject({ courseId: COURSE, basename: `/courses/${COURSE}` });
+    expect(tab.store.getSession()).toEqual({ doc: await savedDocument(handler, COURSE), undo: [], redo: [] });
     expect(tab.launch.status()).toMatchObject({ state: "saved", pending: 0, dropped: 0 });
     expect(activeLaunch()).toBe(tab.launch);
   });
@@ -310,6 +312,74 @@ describe("startLaunch", () => {
     expect(tab.launch.status().state).toBe("saved");
     expect(tab.store.getSession().doc.settings.name).toBe("");
     expect(tab.store.dispatch({ type: "renameProject", args: { name: "Mine" } }).ok).toBe(true);
+  });
+
+  // An app that is offline at start, then back, with every open request counted and held
+  // until released, so a second caller can arrive while one is in flight.
+  async function offlineStart() {
+    const handler = createFakeApi();
+    const inner = fetchOver(handler);
+    let down = true;
+    let opens = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/open")) {
+        if (down) throw new TypeError("Failed to fetch");
+        opens += 1;
+        await gate;
+      }
+      return inner(input, init);
+    }) as typeof fetch;
+    const tab = await openTab(fetchFn);
+    expect(tab.launch.status().state).toBe("offline");
+    return {
+      tab,
+      opens: () => opens,
+      back() {
+        down = false;
+      },
+      release,
+    };
+  }
+
+  test("a second retry while an open is in flight shares it instead of opening again", async () => {
+    const app = await offlineStart();
+    app.back();
+    const first = app.tab.launch.retry();
+    const second = app.tab.launch.retry();
+    app.release();
+    await Promise.all([first, second]);
+    expect(app.opens()).toBe(1);
+    expect(app.tab.launch.status().state).toBe("saved");
+    expect(app.tab.store.dispatch({ type: "renameProject", args: { name: "Mine" } }).ok).toBe(true);
+  });
+
+  test("an open that failed for the network tries again when the browser fires online, once per event", async () => {
+    const app = await offlineStart();
+    app.back();
+    app.release();
+    app.tab.page.dispatchEvent(new Event("online"));
+    app.tab.page.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(app.tab.launch.status().state).toBe("saved"));
+    expect(app.opens()).toBe(1);
+    app.tab.page.dispatchEvent(new Event("online"));
+    expect(app.opens()).toBe(1);
+  });
+
+  test("online does not open again after a failure that is not the network", async () => {
+    let opens = 0;
+    const tab = await openTab(
+      fetchOver(createFakeApi(), () => {
+        opens += 1;
+        return json(404, { code: "notFound" });
+      }),
+    );
+    tab.page.dispatchEvent(new Event("online"));
+    expect(opens).toBe(1);
+    expect(tab.launch.status().state).toBe("notFound");
   });
 
   test("a signed-out queue keeps changes, and retry sends them once signed in again", async () => {

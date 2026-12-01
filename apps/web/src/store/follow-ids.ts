@@ -1,29 +1,19 @@
 // After the server refuses a new id as already in use, the save queue gives the
 // waiting commands a new id and reports `{ old: new }` (docs/SPEC.md sections 3.2 and
 // 3.9). The browser's own copy follows at once, so later edits and undo carry the new
-// ids: every document key and string value equal to an old id, and every segment of an
-// undo or redo patch path, takes the new one. Ids are opaque, so nothing looks inside
-// a longer string.
+// ids: every document key and string value equal to an old id (the walker of
+// saving/rewrite-ids.ts, the one the queue uses), and every segment of an undo or redo
+// patch path, takes the new one. Ids are opaque, so nothing looks inside a longer string.
 import {
   escapePointerToken,
   type JsonValue, type LogEntry, type Patch, type PatchOperation, type Session,
 } from "@diagramble/model";
+import { rewriteIds } from "../saving/rewrite-ids.ts";
 
-type IdMap = Readonly<Record<string, string>>;
-
-function follow(map: IdMap, text: string): string {
-  return Object.hasOwn(map, text) ? (map[text] as string) : text;
-}
+type IdMap = ReadonlyMap<string, string>;
 
 function walk<T>(map: IdMap, value: T): T {
-  if (typeof value === "string") return follow(map, value) as T;
-  if (Array.isArray(value)) return value.map((item: unknown) => walk(map, item)) as T;
-  if (typeof value === "object" && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [follow(map, key), walk(map, item)]),
-    ) as T;
-  }
-  return value;
+  return rewriteIds(value, map).value as T;
 }
 
 function unescapePointerToken(token: string): string {
@@ -33,7 +23,10 @@ function unescapePointerToken(token: string): string {
 function followPath(map: IdMap, path: string): string {
   return path
     .split("/")
-    .map((token) => escapePointerToken(follow(map, unescapePointerToken(token))))
+    .map((token) => {
+      const id = unescapePointerToken(token);
+      return escapePointerToken(map.get(id) ?? id);
+    })
     .join("/");
 }
 
@@ -57,7 +50,8 @@ function followEntry(map: IdMap, entry: LogEntry): LogEntry {
 }
 
 /** The session with every old id replaced by its new one, all at once. */
-export function followIds(session: Session, map: IdMap): Session {
+export function followIds(session: Session, ids: Readonly<Record<string, string>>): Session {
+  const map: IdMap = new Map(Object.entries(ids));
   return {
     doc: walk(map, session.doc),
     undo: session.undo.map((entry) => followEntry(map, entry)),
