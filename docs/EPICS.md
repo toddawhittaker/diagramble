@@ -56,8 +56,8 @@ file in common. These rules make that hold.
 | `package-lock.json` | Epic 1 | An epic's dependency task, under rule 3 |
 | `.github/workflows/ci.yml`, `.github/dependabot.yml` | Epic 1 | No Release 0 epic |
 | A workspace's `package.json` and `tsconfig.json` | The epic that owns the workspace | Dependency tasks |
-| `Dockerfile`, `compose.yaml`, `.dockerignore` | Epic 3 | Epic 8, to serve the web app's build in place of the prototype's |
-| `packages/mock-lti` | Epic 4 | Epic 8, for the trial's people and courses |
+| `Dockerfile`, `compose.yaml`, `.dockerignore` | Epic 3 | Epic 8, to serve the web app's build in place of the prototype's, pass the `LTI_*` settings through, and add the mock platform's image target and `trial` profile |
+| `packages/mock-lti` | Epic 4 | Epic 8, for the trial's people and courses and the `LTI_LAUNCH_ORIGINS` setting it prints |
 | CLAUDE.md's commands table, WORKFLOW.md's "Local development" and "CI", the `epic-run` skill | Epic 1 | Fold tasks |
 | `docs/STATUS.md`, `docs/SPEC.md` | Fold tasks, by adding | For `docs/SPEC.md`, a documentation-only pull request into `main` outside any epic (rule 6) |
 
