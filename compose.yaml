@@ -2,6 +2,9 @@
 # Put POSTGRES_PASSWORD and APP_ORIGIN in a `.env` file next to this one.
 # POSTGRES_PASSWORD goes into a database URL, so use letters and digits only, for
 # example the output of `openssl rand -hex 32`.
+# The seven LTI_* settings pass through to the app; leave them out for no Canvas launch.
+# The mock platform runs only with `--profile trial` (SPEC.md section 12), and takes its
+# addresses from MOCK_LTI_PUBLIC_URL and MOCK_LTI_TOOL_URL.
 services:
   db:
     image: postgres:18.7
@@ -19,7 +22,9 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      target: app
     restart: unless-stopped
     depends_on:
       db:
@@ -28,8 +33,39 @@ services:
       DATABASE_URL: postgres://diagramble:${POSTGRES_PASSWORD}@db:5432/diagramble
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env, for example https://diagramble.example.edu}
       TRUST_PROXY_HOPS: 1
+      LTI_ISSUER: ${LTI_ISSUER:-}
+      LTI_CLIENT_ID: ${LTI_CLIENT_ID:-}
+      LTI_DEPLOYMENT_ID: ${LTI_DEPLOYMENT_ID:-}
+      LTI_AUTH_URL: ${LTI_AUTH_URL:-}
+      LTI_KEYS_URL: ${LTI_KEYS_URL:-}
+      LTI_LAUNCH_ORIGINS: ${LTI_LAUNCH_ORIGINS:-}
+      LTI_TOOL_KEY: ${LTI_TOOL_KEY:-}
     ports:
       - "127.0.0.1:3000:3000"
+
+  # The mock LTI 1.3 platform of the trial. MOCK_LTI_PUBLIC_URL is where the browser
+  # reaches it and MOCK_LTI_TOOL_URL where the browser reaches the app (APP_ORIGIN). The
+  # app fetches the key set over the Compose network, so LTI_KEYS_URL is
+  # http://mock-lti:4000/jwks, which is also the default of MOCK_LTI_KEYS_URL.
+  mock-lti:
+    profiles: [trial]
+    build:
+      context: .
+      target: mock-lti
+    restart: unless-stopped
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "4000"
+      - --public-url
+      - ${MOCK_LTI_PUBLIC_URL:-}
+      - --tool-url
+      - ${MOCK_LTI_TOOL_URL:-}
+      - --keys-url
+      - ${MOCK_LTI_KEYS_URL:-http://mock-lti:4000/jwks}
+    ports:
+      - "127.0.0.1:4000:4000"
 
 volumes:
   db-data:
