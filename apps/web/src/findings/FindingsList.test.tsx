@@ -4,10 +4,13 @@ import type { Command } from "@diagramble/model";
 import { describeFinding, getFindings } from "@diagramble/rules";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { expandCommand } from "../store/expand.ts";
 import { dispatch, store } from "../store/store.ts";
+import "../theme/theme.css";
 import { FindingsList } from "./FindingsList.tsx";
+import { DEFAULT_PREFS, widthBounds } from "./panel.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,6 +27,8 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   while (store.getSession().undo.length > 0) dispatch({ type: "undo" });
+  vi.restoreAllMocks();
+  localStorage.removeItem("diagramble.findings-panel");
 });
 
 function run(command: Command): void {
@@ -58,8 +63,8 @@ function cleanShop(): { context: string; process0: string } {
   return { context, process0 };
 }
 
-const list = () => host.querySelector("section");
-const items = () => [...host.querySelectorAll("section ol > li")];
+const list = () => host.querySelector("aside");
+const items = () => [...host.querySelectorAll("aside ol > li")];
 
 test("a project with nothing to report shows one quiet sentence and a count of 0", () => {
   cleanShop();
@@ -114,11 +119,129 @@ test("the list follows the document: fixing the last problem shows the empty sen
   expect(list()?.querySelector("h2")?.textContent).toBe("Findings 0");
 });
 
-test("the region is named by its heading and is not a live region", () => {
+test("the panel is one complementary region named by its heading, and is not a live region", async () => {
   act(() => root.render(<FindingsList />));
-  const section = list();
-  const heading = section?.querySelector("h2");
+  const aside = list();
+  const heading = aside?.querySelector("h2");
   expect(heading?.id).not.toBe("");
-  expect(section?.getAttribute("aria-labelledby")).toBe(heading?.id);
+  expect(aside?.getAttribute("aria-labelledby")).toBe(heading?.id);
+  await expect.element(page.getByRole("complementary", { name: /^Findings \d+$/ })).toBeInTheDocument();
+  // No second region inside it.
+  expect(host.querySelector("section, [role='region']")).toBeNull();
   expect(host.querySelector("[aria-live], [role='status'], [role='alert']")).toBeNull();
+});
+
+// ---- The panel: folding and resizing, kept in this browser ----
+
+const toggle = () => page.getByRole("button", { name: /^Findings \d+$/ });
+const edge = () => page.getByRole("separator", { name: "Findings size" });
+const body = () => host.querySelector(".findings-body") as HTMLElement;
+const stored = () => JSON.parse(localStorage.getItem("diagramble.findings-panel") ?? "null") as unknown;
+
+test("the list scrolls in a focusable element, so a keyboard can scroll it", () => {
+  act(() => root.render(<FindingsList />));
+  expect(body().tabIndex).toBe(0);
+  expect(body().tagName).toBe("DIV");
+  expect(getComputedStyle(body()).overflowY).toBe("auto");
+});
+
+test("the heading folds the panel to its count and opens it again, and the fold is kept", async () => {
+  await page.viewport(1280, 800);
+  act(() => root.render(<FindingsList />));
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+  expect(toggle().element().getAttribute("aria-controls")).toBe(body().id);
+
+  await userEvent.click(toggle());
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+  expect(body().hidden).toBe(true);
+  await expect.element(edge()).not.toBeInTheDocument();
+  // The strip still shows the count beside the word; the frame's tests measure it.
+  expect(toggle().element().textContent).toMatch(/^Findings \d+$/);
+  expect(list()?.dataset.folded).toBe("true");
+  expect(stored()).toMatchObject({ folded: true });
+
+  // A new page in this browser opens folded.
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(<FindingsList />));
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(toggle());
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+  expect(body().hidden).toBe(false);
+});
+
+test("beside the main area the edge is a vertical separator: arrows step, Home and End reach the bounds", async () => {
+  await page.viewport(1280, 800);
+  act(() => root.render(<FindingsList />));
+  const bounds = widthBounds(1280);
+  const separator = edge();
+  await expect.element(separator).toHaveAttribute("aria-orientation", "vertical");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width));
+  await expect.element(separator).toHaveAttribute("aria-valuemin", String(bounds.min));
+  await expect.element(separator).toHaveAttribute("aria-valuemax", String(bounds.max));
+  // The frame sizes the panel from this property; its tests measure the result.
+  expect(list()?.style.getPropertyValue("--findings-size")).toBe(`${DEFAULT_PREFS.width}px`);
+
+  (separator.element() as HTMLElement).focus();
+  // The edge is on the panel's left, so moving it left widens the panel.
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width + 16));
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width - 16));
+  await userEvent.keyboard("{End}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(bounds.max));
+  expect(list()?.style.getPropertyValue("--findings-size")).toBe(`${bounds.max}px`);
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(bounds.max));
+  await userEvent.keyboard("{Home}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(bounds.min));
+  expect(stored()).toMatchObject({ width: bounds.min });
+});
+
+test("dragging the edge resizes the panel, within its bounds", async () => {
+  await page.viewport(1280, 800);
+  act(() => root.render(<FindingsList />));
+  const separator = edge().element();
+  const pointer = (type: string, x: number) =>
+    new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 300, pointerId: 1 });
+  act(() => void separator.dispatchEvent(pointer("pointerdown", 900)));
+  act(() => void window.dispatchEvent(pointer("pointermove", 860)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width + 40));
+  act(() => void window.dispatchEvent(pointer("pointermove", 0)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(widthBounds(1280).max));
+  act(() => void window.dispatchEvent(pointer("pointerup", 0)));
+  // After the pointer is let go, moving it changes nothing.
+  act(() => void window.dispatchEvent(pointer("pointermove", 1200)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(widthBounds(1280).max));
+  expect(stored()).toMatchObject({ width: widthBounds(1280).max });
+});
+
+test("under the main area the edge is a horizontal separator that sets the height", async () => {
+  await page.viewport(768, 800);
+  act(() => root.render(<FindingsList />));
+  const separator = edge();
+  await expect.element(separator).toHaveAttribute("aria-orientation", "horizontal");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height));
+  (separator.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height + 16));
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowLeft}");
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height - 16));
+  expect(stored()).toMatchObject({ height: DEFAULT_PREFS.height - 16, width: DEFAULT_PREFS.width });
+  // The same toggle folds it here too.
+  await userEvent.click(toggle());
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the panel works when this browser keeps nothing", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  act(() => root.render(<FindingsList />));
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(toggle());
+  await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
 });

@@ -2,7 +2,7 @@
 // can be told to fail, so every save state of docs/SPEC.md section 3.9 can be reached.
 import { vi } from "vitest";
 import type { FakeHandler } from "../../dev/fake-api.ts";
-import { startLaunch } from "../launch/boot.ts";
+import { resetActiveLaunch, startLaunch } from "../launch/boot.ts";
 import type { Clock } from "../saving/queue.ts";
 import { createStore, newProjectSession, type Store } from "../store/store.ts";
 
@@ -52,9 +52,10 @@ export async function fakeLaunch(path: string, routes: FakeHandler, first: Answe
   return { store, reload, editing, page, answer: (next) => void (answer = next) };
 }
 
-/** Lets every launch go, as closing their pages would. */
+/** Lets every launch go, as closing their pages would, and leaves no launch active. */
 export function endLaunches(): void {
   for (const page of pages.splice(0)) page.dispatchEvent(new Event("pagehide"));
+  resetActiveLaunch();
 }
 
 /** A change for the active project, so the queue has something to send. */

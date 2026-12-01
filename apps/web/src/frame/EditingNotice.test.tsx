@@ -89,13 +89,22 @@ test("Escape in the question takes nothing either", async () => {
   expect(tab.editing).not.toContain("takeOver");
 });
 
-test("confirming takes over editing, and the notice goes", async () => {
+// WCAG 2.4.3: the notice and its button go, so the focus moves to the page's heading.
+test("confirming takes over editing, the notice goes, and the focus moves to the page's heading", async () => {
   const tab = await secondTab(COURSE.noticeConfirm);
-  show();
+  act(() =>
+    root.render(
+      <>
+        <h1 tabIndex={-1}>Context diagram</h1>
+        <EditingNotice />
+      </>,
+    ),
+  );
   await userEvent.click(takeOverButton());
   await userEvent.click(dialog().getByRole("button", { name: "Take over editing" }));
   await expect.element(page.getByText("This project is open in another tab.")).not.toBeInTheDocument();
   expect(tab.editing.filter((action) => action === "takeOver")).toHaveLength(1);
+  await expect.element(page.getByRole("heading", { level: 1, name: "Context diagram" })).toHaveFocus();
 });
 
 test("a takeover that fails says why in plain words, and the notice stays", async () => {
@@ -107,6 +116,8 @@ test("a takeover that fails says why in plain words, and the notice stays", asyn
   await expect.element(page.getByRole("alert")).toHaveTextContent("Editing was not taken over: this project was not found.");
   expect(tab.editing).toContain("takeOver");
   await expect.element(takeOverButton()).toBeEnabled();
+  // WCAG 2.4.3: the focus is back on the button, beside the sentence that says why.
+  await expect.element(takeOverButton()).toHaveFocus();
 
   tab.answer("network");
   await userEvent.click(takeOverButton());
@@ -114,13 +125,19 @@ test("a takeover that fails says why in plain words, and the notice stays", asyn
   await expect.element(page.getByRole("alert")).toHaveTextContent("Editing was not taken over: the server could not be reached. Try again in a moment.");
 });
 
-test("the button says it is working while the takeover is on its way", async () => {
+// WCAG 2.4.3: a disabled button would drop the focus to the page, so it stays focusable.
+test("the button says it is working, keeps the focus and ignores presses while the takeover is on its way", async () => {
   const tab = await secondTab(COURSE.noticeBusy);
   show();
   tab.answer("never");
   await userEvent.click(takeOverButton());
   await userEvent.click(dialog().getByRole("button", { name: "Take over editing" }));
-  await expect.element(page.getByRole("button", { name: "Taking over…" })).toBeDisabled();
+  const busy = page.getByRole("button", { name: "Taking over…" });
+  await expect.element(busy).toHaveFocus();
+  await expect.element(busy).toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  expect(tab.editing.filter((action) => action === "takeOver")).toHaveLength(1);
 });
 
 test("a tab out of step offers Reload project, which reloads", async () => {

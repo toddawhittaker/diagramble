@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "build": "vite build",
-    "test:browser": "vite build && playwright test",
+    "test:browser": "vite build && playwright test && playwright test -c playwright.server.config.ts",
     "dev": "vite"
   },
   "dependencies": {
