@@ -30,14 +30,14 @@ that is not a gap in something built goes in a GitHub issue instead.
   the Release 0 commands and queries of section 4 in one registry that doubles as AI tool
   definitions.
 - **Epic 3: Server and sign-in.** `apps/server` is a Fastify server on PostgreSQL through
-  Kysely that serves the prototype's build behind a password sign-in, with accounts kept
+  Kysely that serves the web app's build behind a password sign-in, with accounts kept
   apart from their sign-in methods, hashed 24-hour sessions, an exact `Origin` check on
   every request that can change anything, limits on failed sign-ins, and a server command
   for accounts; the Docker image and Compose file run it behind the deployment's own
   reverse proxy (SPEC.md section 1, "Sign-in", "Host names" and "Deployment").
 - **Epic 4: Canvas launch.** `apps/server` signs a person in from one LTI 1.3 platform set
-  by seven `LTI_*` settings, with a checked, single-use login state, a partitioned session
-  cookie that works inside Canvas's frame, and the course and the person's role recorded
+  by seven `LTI_*` settings, with a checked, single-use login state, the same session
+  cookie as a password sign-in, and the course and the person's role recorded
   each launch; `packages/mock-lti` is a mock platform with deliberate defects and a roster
   service for tests, development and the trial (SPEC.md section 1, "Canvas launch").
 - **Epic 5: Rules and test cases.** `packages/rules` runs the rules of SPEC.md section 5
@@ -60,6 +60,12 @@ that is not a gap in something built goes in a GitHub issue instead.
   the Menu key or Shift+F10 opens a canvas menu or a symbol menu, with refused items kept and
   explained; the top bar shows the project's name with a pencil, backed by the `renameProject`
   command, and the window title carries it (SPEC.md sections 3.5, 3.7 and 4.1).
+- **Epic 8: Trial launch.** A launch from the mock platform opens Diagramble in a tab of its
+  own on the student's saved project at `/courses/<id>/`, saves each command through the
+  queue, shows the save status, a read-only notice with takeover and the whole project's
+  findings list, and refuses a launch inside a frame; the image serves the web build, and
+  Playwright specs run real launches against the built server (SPEC.md sections 1, 2, 3.9
+  and 12).
 
 ## Open items
 
@@ -69,14 +75,17 @@ that is not a gap in something built goes in a GitHub issue instead.
 - A sign-in that checks the old password just as `account set-password` commits can keep
   a session made with the old password, because the session is written after the
   command ends the account's sessions. `disable` then `enable` ends it.
-- The prototype has no sign-out button, because no file in `prototype/` may change.
-  `POST /sign-out` works; the web app adds the button.
 - `/lti/login` has no per-address limit; an index keeps its table cheap to clean, but a
   flood can still grow it.
-- Safari's handling of a partitioned launch cookie inside Canvas's frame is unchecked; the
-  proof ran Chromium.
+- The launch is proved in Chromium only.
 - The launch Origin rule is proved only against the mock; the first real Canvas
-  registration confirms which host posts the launch.
+  registration confirms which hosts post the launch, and so `LTI_LAUNCH_ORIGINS`.
+- The cross-site launch is proved only on localhost; the first deployment on its own domain
+  confirms it.
+- A Canvas launch cannot end the session it replaces; that session lasts until its 24-hour
+  end.
+- An opened project that is offline has no manual retry; it sends again on a timer and when
+  the connection returns.
 - Deleting an item shown twice on one diagram takes several undo steps; it needs a compound
   command in the model.
 - A flow edit is several commands and can stop halfway on a refusal; it needs the same
@@ -91,4 +100,4 @@ that is not a gap in something built goes in a GitHub issue instead.
 - The save limit is kept in each server process's memory, so a deployment of more than one
   process would need a shared store.
 - A session ends 24 hours after sign-in, so it can end mid-work; the waiting changes are held
-  until the student signs in again, and a tab inside Canvas needs a fresh launch.
+  until the student signs in again, and a student from Canvas needs a fresh launch.

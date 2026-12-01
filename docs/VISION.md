@@ -310,7 +310,7 @@ Grading happens in Canvas. Students hand in the exported PDF through Canvas, and
 | [LTI 1.3 launch](https://www.imsglobal.org/spec/lti/v1p3/) | Canvas signs the user in and passes their role and course. No separate account. The course decides the rule profile and AI assistance level |
 | [Names and Role Provisioning 2.0](https://www.imsglobal.org/spec/lti-nrps/v2p0) (the roster) | The course dashboard fetches the class list when the instructor opens it, and keeps no copy |
 
-The launch and the roster are the only Canvas services used. 
+The launch and the roster are the only Canvas services used. Diagramble always opens in a tab of its own, never inside Canvas's frame, because a diagram needs the whole screen. 
 
 
 ### Accessibility and keyboard modeling
@@ -705,7 +705,7 @@ A rough first build of the three things most likely to fail, which later release
 | --- | --- |
 | Balancing through the dictionary gives correct results on the three original test cases of the core specification, section 6, including a flow split into parts on the child diagram | It is the check the course most needs and the hardest rule |
 | One element appears on two diagrams, is renamed once, and both update | Proves the model and view separation |
-| A launch from a mock LTI 1.3 platform, including one inside a frame, signs the user in and opens their saved project | Removes the main integration unknown without waiting for a Canvas developer key. The mock stands in for a real Canvas here |
+| A launch from a mock LTI 1.3 platform opens Diagramble in a tab of its own, signs the user in and opens their saved project | Removes the main integration unknown without waiting for a Canvas developer key. The mock stands in for a real Canvas here |
 | A keyboard-only user builds a context diagram in the outline view | Shows accessibility is feasible before the canvas design hardens |
 
 ### Release 1: course-ready first release (Level 1)

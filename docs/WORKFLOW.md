@@ -15,13 +15,22 @@ npm run typecheck     # every workspace
 npm run lint          # the comment history check, then the boundary check
 npm test              # the scripts' tests, then every workspace's Vitest tests, each with a 75% coverage floor
 npm run build         # builds apps/web with Vite
-npm run test:browser  # the Playwright tests: builds the web app, then runs them against vite preview
+npm run test:browser  # the Playwright tests: builds the web app, runs them against vite preview, then runs the server-backed specs
 npm run dev --workspace @diagramble/web   # serves the web app with Vite
 ```
 
 `apps/web`'s tests run in Vitest's browser mode, so `npm test` needs Chromium's headless
 shell installed once per machine, with the command above. The tests run one browser and one
 file at a time.
+
+`npm run dev` and `vite preview` serve an in-memory fake of the save routes
+(`apps/web/dev/fake-api.ts`), so the web app and the first set of Playwright specs
+need no database. The second set, in `apps/web/e2e-server/` with its own config,
+`playwright.server.config.ts`, makes real launches from the mock LTI platform into the
+built server and PostgreSQL. It needs `DATABASE_URL` as the server tests do (the command
+below starts PostgreSQL), makes a database of its own on that server for each run, and
+drops it at the end. It uses localhost ports 3000 (the server) and 4000 (the mock).
+Without `DATABASE_URL` it prints one line and is skipped locally, and fails in CI.
 
 `apps/server`'s tests need PostgreSQL, as CI provides it. Start one with
 `docker run -d --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=diagramble_test postgres:18`
@@ -33,8 +42,10 @@ To run the app as it is deployed, put `POSTGRES_PASSWORD` (letters and digits on
 for example from `openssl rand -hex 32`, because it goes into a URL) and `APP_ORIGIN`
 in a `.env` file at the root, which Git ignores, and run `docker compose up -d --build`.
 The app listens on `127.0.0.1:3000` for a reverse proxy on the same host; the Compose
-network is named `diagramble`, so a proxy in another container can join it. Make an
-account with
+network is named `diagramble`, so a proxy in another container can join it.
+`TRUST_PROXY_HOPS` in `.env` is the number of proxies in front of the app, 1 by default;
+behind a Cloudflare Tunnel and Caddy it is 2, or every student counts as one address for
+the sign-in limits. Make an account with
 `docker compose exec app npm run account --workspace @diagramble/server -- make <username>`;
 the command prints the new password once. `set-password`, `disable` and `enable` work
 the same way, and `--stdin` reads a password instead of generating one.
@@ -45,8 +56,8 @@ To try the Canvas launch, run the mock LTI 1.3 platform:
 npm start --workspace @diagramble/mock-lti -- --tool-url <app origin> [--public-url <mock's address>] [--keys-url <key set address>] [--port 4000] [--host 127.0.0.1]
 ```
 
-It serves a launch page and a course page that frames the app, and prints the
-`LTI_*` lines the app needs. `--public-url` defaults to `http://localhost:<port>`
+It serves a launch page and a course page that can frame the app (the app refuses a
+framed launch), and prints the `LTI_*` lines the app needs, `LTI_LAUNCH_ORIGINS` among them. `--public-url` defaults to `http://localhost:<port>`
 and `--keys-url` to the public address plus `/jwks`; set `--keys-url` when the app
 reaches the mock by another name, such as a Docker service name. Make the tool's
 key with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048` and put it
@@ -57,9 +68,17 @@ in `.env` as one double-quoted line, keeping the `BEGIN PRIVATE KEY` and
 LTI_TOOL_KEY="<BEGIN line>\n<key line>\n<key line>\n...\n<END line>\n"
 ```
 
-`compose.yaml` does not pass the `LTI_*` variables to the app yet, so list them
-under the app's `environment` in an uncommitted `compose.override.yaml`, which Compose
-reads on its own.
+`compose.yaml` passes the seven `LTI_*` settings (`LTI_ISSUER`, `LTI_CLIENT_ID`,
+`LTI_DEPLOYMENT_ID`, `LTI_AUTH_URL`, `LTI_KEYS_URL`, `LTI_LAUNCH_ORIGINS`, `LTI_TOOL_KEY`)
+from `.env` to the app; leave all seven empty or out for no Canvas launch. To run the
+mock platform beside the app, set `MOCK_LTI_PUBLIC_URL` (where the browser reaches the
+mock) and `MOCK_LTI_TOOL_URL` (where the browser reaches the app, normally `APP_ORIGIN`)
+in `.env` and add the `trial` profile: `docker compose --profile trial up -d --build`.
+The mock listens on `127.0.0.1:4000`, and the app reaches it over the Compose network at
+`http://mock-lti:4000/jwks`, so set `LTI_KEYS_URL` to that (`MOCK_LTI_KEYS_URL` defaults
+to it). The mock image is built with `docker build --target mock-lti .` and is never part
+of the app image. The mock signs a launch for anyone, so keep it behind authentication,
+and clear the `LTI_*` settings when the trial ends.
 
 `npm test` measures coverage and fails when it is under 75% for lines, branches
 and functions. Node's built-in test coverage checks the scripts' own tests, over

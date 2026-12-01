@@ -32,7 +32,7 @@ services:
     environment:
       DATABASE_URL: postgres://diagramble:${POSTGRES_PASSWORD}@db:5432/diagramble
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env, for example https://diagramble.example.edu}
-      TRUST_PROXY_HOPS: 1
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       LTI_ISSUER: ${LTI_ISSUER:-}
       LTI_CLIENT_ID: ${LTI_CLIENT_ID:-}
       LTI_DEPLOYMENT_ID: ${LTI_DEPLOYMENT_ID:-}
