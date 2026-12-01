@@ -14,7 +14,7 @@
     "@diagramble/rules": "*",
     "@fastify/cookie": "11.1.5",
     "@fastify/formbody": "9.0.2",
-    "@fastify/static": "10.1.12",
+    "@fastify/static": "11.0.0",
     "fastify": "5.12.8",
     "jose": "6.2.18",
     "kysely": "0.29.9",
@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@diagramble/mock-lti": "*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1"
   }
 }
