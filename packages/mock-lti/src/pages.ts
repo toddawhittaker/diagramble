@@ -38,8 +38,8 @@ export function launchPage(toolUrl: string, formToken: string): string {
     "Mock LTI platform",
     `<main>
 <h1>Mock LTI platform</h1>
-<p>Opens Diagramble at ${escapeHtml(toolUrl)} as a seeded person. For development only.</p>
-<form method="post" action="/start">
+<p>Opens Diagramble at ${escapeHtml(toolUrl)} in a new tab as a seeded person, as Canvas does. For development only.</p>
+<form method="post" action="/start" target="_blank">
 <input type="hidden" name="form_token" value="${escapeHtml(formToken)}">
 <label for="person">Person</label>
 <select id="person" name="person">${people}</select>
