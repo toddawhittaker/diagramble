@@ -52,7 +52,8 @@ export function SaveStatus() {
       {status.dropped > 0 && (
         <p className="save-status-dropped">{changes(status.dropped)} made in this tab {status.dropped === 1 ? "was" : "were"} not saved.</p>
       )}
-      <p className="visually-hidden" role="status">
+      {/* A live paragraph rather than a status role, so the page's one status line stays the outline's. */}
+      <p className="visually-hidden" aria-live="polite" aria-atomic="true">
         {spoken.text}
       </p>
     </div>

@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 const show = () => act(() => root.render(<SaveStatus />));
-const spoken = () => page.getByRole("status");
+const spoken = () => page.elementLocator(host.querySelector("[aria-live=polite]") as HTMLElement);
 
 test("a saved project shows the local time it was saved, in muted text, and says nothing aloud", async () => {
   await fakeLaunch("/courses/status-saved/", routes);
