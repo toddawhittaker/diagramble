@@ -131,6 +131,13 @@ textarea {
   cursor: default;
 }
 
+/* A button waiting on its action: still focusable, so it is muted rather than disabled. */
+.btn[data-pending] {
+  border-color: var(--muted);
+  color: var(--muted);
+  cursor: progress;
+}
+
 /* A two-part switch. The current choice has the selection outline and nothing filled. */
 .switch {
   display: inline-flex;

@@ -4,10 +4,12 @@ import { createMemoryRouter, type DataRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { createFakeApi } from "../../dev/fake-api.ts";
 import { routes } from "../routes.tsx";
 import { dispatch, store } from "../store/store.ts";
 import { setColourMode } from "../theme/colourMode.ts";
 import "../theme/theme.css";
+import { endLaunches, fakeLaunch } from "./fake-launch.ts";
 import { FOCUS_HEADING } from "./view.ts";
 
 // BRIEFS 1.1 and the frame's landmarks: a header (top bar), a nav (navigator) and the main
@@ -34,9 +36,11 @@ function processZero(): string {
   return p.id;
 }
 
-function open(path: string): DataRouter {
+/** Opens the frame at `path`; `fill` gives it the whole window, as the app's root has. */
+function open(path: string, fill = false): DataRouter {
   const router = createMemoryRouter(routes(store), { initialEntries: [path] });
   const host = document.createElement("div");
+  if (fill) host.style.blockSize = "100vh";
   document.body.append(host);
   const root = createRoot(host);
   act(() => root.render(<RouterProvider router={router} />));
@@ -79,6 +83,141 @@ test("the frame has a banner, a navigator and a main area", async () => {
   await expect.element(page.getByRole("banner")).toBeInTheDocument();
   await expect.element(page.getByRole("navigation", { name: "Diagrams" })).toBeInTheDocument();
   await expect.element(page.getByRole("main")).toBeInTheDocument();
+});
+
+// The whole project's findings sit beside the open view (docs/SPEC.md section 2).
+test("the frame holds the findings list beside the main area", async () => {
+  open(`/diagrams/${top()}`);
+  const aside = page.getByRole("complementary", { name: /^Findings \d+$/ });
+  await expect.element(aside.getByRole("heading", { level: 2, name: /^Findings \d+$/ })).toBeInTheDocument();
+  expect(page.getByRole("main").element().contains(aside.element())).toBe(false);
+});
+
+// WCAG 2.4.11 and 1.4.10: the main area and the findings never cover each other, beside
+// or under, with or without the notice, at a laptop's and a tablet's width.
+const SIZES = [
+  { width: 1280, beside: true },
+  { width: 768, beside: false },
+] as const;
+const NOTICE_COURSE = "e3b4c2a1-6d5f-4e8a-9b70-1c2d3e4f5a6b";
+
+for (const { width, beside } of SIZES) {
+  for (const notice of [false, true]) {
+    test(`at ${width} by 800 ${notice ? "with" : "without"} the notice, the main area and the findings do not overlap`, async () => {
+      await page.viewport(width, 800);
+      if (notice) {
+        // A second tab on one project is read-only, so the notice shows.
+        const routes = createFakeApi();
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        closers.push(endLaunches);
+      }
+      open(`/diagrams/${top()}`, true);
+      const noticeText = page.getByText("This project is open in another tab.");
+      if (notice) await expect.element(noticeText).toBeVisible();
+      else await expect.element(noticeText).not.toBeInTheDocument();
+      await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const main = page.getByRole("main").element().getBoundingClientRect();
+      const aside = page.getByRole("complementary").element();
+      const panel = aside.getBoundingClientRect();
+      if (beside) expect(main.right).toBeLessThanOrEqual(panel.left);
+      else expect(main.bottom).toBeLessThanOrEqual(panel.top);
+      // What shows just inside the panel's top corner is the panel, not the canvas.
+      const hit = document.elementFromPoint(panel.left + 24, panel.top + 12);
+      expect(aside.contains(hit)).toBe(true);
+      expect(panel.bottom).toBeLessThanOrEqual(800);
+    });
+  }
+}
+
+// WCAG 1.4.10: folded, the strip keeps to the window, so the page never scrolls and the top
+// bar stays in view, with or without the notice, beside or under the main area.
+for (const { width } of SIZES) {
+  for (const notice of [false, true]) {
+    test(`at ${width} by 800 ${notice ? "with" : "without"} the notice, the folded findings keep the page to the window`, async () => {
+      await page.viewport(width, 800);
+      localStorage.setItem("diagramble.findings-panel", JSON.stringify({ folded: true }));
+      closers.push(() => localStorage.removeItem("diagramble.findings-panel"));
+      if (notice) {
+        const routes = createFakeApi();
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        closers.push(endLaunches);
+      }
+      open(`/diagrams/${top()}`, true);
+      const noticeText = page.getByText("This project is open in another tab.");
+      if (notice) await expect.element(noticeText).toBeVisible();
+      await expect.element(page.getByRole("button", { name: /^Findings \d+$/ })).toHaveAttribute("aria-expanded", "false");
+      expect(document.documentElement.scrollHeight).toBe(window.innerHeight);
+      expect(page.getByRole("complementary").element().getBoundingClientRect().bottom).toBeLessThanOrEqual(800);
+    });
+  }
+}
+
+// The separator's 24-pixel target lies wholly in the panel, so it never covers the main
+// area or its scrollbar.
+for (const { width } of SIZES) {
+  test(`at ${width} by 800 the separator's target does not reach into the main area`, async () => {
+    await page.viewport(width, 800);
+    localStorage.removeItem("diagramble.findings-panel");
+    open(`/diagrams/${top()}`, true);
+    const target = page.getByRole("separator", { name: "Findings size" }).element().getBoundingClientRect();
+    const main = page.getByRole("main").element().getBoundingClientRect();
+    const overlaps = target.left < main.right && main.left < target.right && target.top < main.bottom && main.top < target.bottom;
+    expect(overlaps).toBe(false);
+    // Nor does it cover the heading's chevron and words, or the start of a finding's text.
+    const toggle = page.getByRole("button", { name: /^Findings \d+$/ }).element();
+    const clear = (r: DOMRect) => (width === 1280 ? r.left >= target.right : r.top >= target.bottom);
+    const words = document.createRange();
+    words.selectNodeContents(toggle);
+    expect(clear(words.getBoundingClientRect())).toBe(true);
+    const finding = document.querySelector(".finding-tags, .findings-none");
+    if (width === 1280 && finding) {
+      const text = document.createRange();
+      text.selectNodeContents(finding);
+      expect(text.getBoundingClientRect().left).toBeGreaterThanOrEqual(target.right);
+    }
+  });
+}
+
+test("the findings fold to a strip beside the main area, which widens to take the room", async () => {
+  await page.viewport(1280, 800);
+  localStorage.removeItem("diagramble.findings-panel");
+  closers.push(() => localStorage.removeItem("diagramble.findings-panel"));
+  open(`/diagrams/${top()}`, true);
+  const aside = page.getByRole("complementary").element();
+  const main = page.getByRole("main").element();
+  expect(aside.getBoundingClientRect().width).toBe(320);
+  const mainBefore = main.getBoundingClientRect().width;
+  await userEvent.click(page.getByRole("button", { name: /^Findings \d+$/ }));
+  // A strip as wide as its heading: room for the word, the count and the toggle.
+  const strip = aside.getBoundingClientRect();
+  expect(strip.width).toBeGreaterThanOrEqual(32);
+  expect(strip.width).toBeLessThan(64);
+  const toggle = page.getByRole("button", { name: /^Findings \d+$/ }).element().getBoundingClientRect();
+  expect(toggle.left).toBeGreaterThanOrEqual(strip.left);
+  expect(toggle.right).toBeLessThanOrEqual(strip.right);
+  expect(main.getBoundingClientRect().width).toBeGreaterThan(mainBefore + 250);
+  await expect.element(page.getByRole("button", { name: /^Findings \d+$/ })).toBeVisible();
+});
+
+test("under the main area the findings take the height the separator gives them", async () => {
+  await page.viewport(768, 800);
+  localStorage.removeItem("diagramble.findings-panel");
+  closers.push(() => localStorage.removeItem("diagramble.findings-panel"));
+  open(`/diagrams/${top()}`, true);
+  const aside = page.getByRole("complementary").element();
+  expect(Math.round(aside.getBoundingClientRect().height)).toBe(224);
+  (page.getByRole("separator", { name: "Findings size" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{End}");
+  expect(Math.round(aside.getBoundingClientRect().height)).toBe(400);
+  expect(page.getByRole("main").element().getBoundingClientRect().bottom).toBeLessThanOrEqual(aside.getBoundingClientRect().top);
+});
+
+// A frame with no launch has no course, so the password account's Sign out shows.
+test("the top bar ends with Sign out for a password account", async () => {
+  open(`/diagrams/${top()}`);
+  await expect.element(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeInTheDocument();
 });
 
 test("the top bar names the product and the project", async () => {

@@ -2,10 +2,10 @@
 // the background menu, and the Menu key on a focused symbol opens that symbol's menu (SPEC.md
 // sections 3.5 and 4.1; WCAG 2.1.1). Nothing here uses the mouse.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openCanvas, openOutline, tabTo } from "./outline.ts";
+import { openCanvas, openOutline, tabTo, openNewProject } from "./outline.ts";
 
 test("a keyboard-only student adds an external entity and renames it from the canvas menus", async ({ page }) => {
-  await page.goto("/");
+  await openNewProject(page);
   await expect(page.getByRole("heading", { level: 1, name: "Context diagram" })).toBeVisible();
   await openCanvas(page);
 

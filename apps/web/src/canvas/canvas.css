@@ -10,7 +10,8 @@
   --canvas-line: 1.5px;
   position: relative;
   block-size: 100%;
-  min-block-size: 480px;
+  /* Small enough to fit beside the findings in a short window; the main area scrolls below it. */
+  min-block-size: 240px;
   container: canvas / inline-size;
   color: var(--canvas-ink);
   background: var(--canvas-paper);

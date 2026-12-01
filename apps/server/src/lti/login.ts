@@ -34,13 +34,21 @@ export function isOnOrigin(uri: string, appOrigin: string): boolean {
   }
 }
 
+type FetchHeaders = { "sec-fetch-dest"?: string | string[] | undefined };
+
 /**
- * Whether a browser header set says the request is a page load, in a window or
- * a frame. A request without the header (an older browser) counts as one.
+ * Whether a browser header set says the request loads a page in a window of its own.
+ * A request without the header (an older browser) counts as one.
  */
-export function isNavigation(headers: { "sec-fetch-dest"?: string | string[] | undefined }): boolean {
+export function isNavigation(headers: FetchHeaders): boolean {
   const dest = headers["sec-fetch-dest"];
-  return dest === undefined || dest === "document" || dest === "iframe";
+  return dest === undefined || dest === "document";
+}
+
+/** Whether the request loads a page inside a frame (SPEC.md section 1, "Canvas launch"). */
+export function isFramed(headers: FetchHeaders): boolean {
+  const dest = headers["sec-fetch-dest"];
+  return dest === "iframe" || dest === "frame";
 }
 
 /**

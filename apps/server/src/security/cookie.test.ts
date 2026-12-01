@@ -79,10 +79,10 @@ describe("the cookie's attributes", () => {
   test("over https: __Host- prefix, HttpOnly, Secure, Path=/, SameSite=Lax, no Domain, 24 hours", async () => {
     const response = await signIn(https, HTTPS_ORIGIN, { username: "ada", password: PASSWORD });
     expect(response.statusCode).toBe(303);
-    // The second line clears a launch's partitioned cookie of the same name.
+    // Exactly one line, and never Partitioned: the same cookie serves a launch session.
     const lines = setCookieLines(response);
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatch(/=; .*Partitioned/);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/Partitioned/);
     const attributes = lines[0]!.split(";").map((part) => part.trim());
     expect(attributes[0]).toMatch(/^__Host-diagramble-session=[A-Za-z0-9_-]+$/);
     expect(attributes).toContain("HttpOnly");
@@ -97,10 +97,10 @@ describe("the cookie's attributes", () => {
   test("over http on localhost: diagramble-session, HttpOnly, not Secure, otherwise the same", async () => {
     const response = await signIn(http, HTTP_ORIGIN, { username: "ada", password: PASSWORD });
     expect(response.statusCode).toBe(303);
-    // The second line clears a launch's partitioned cookie of the same name.
+    // Exactly one line, and never Partitioned: the same cookie serves a launch session.
     const lines = setCookieLines(response);
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatch(/=; .*Partitioned/);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/Partitioned/);
     const attributes = lines[0]!.split(";").map((part) => part.trim());
     expect(attributes[0]).toMatch(/^diagramble-session=[A-Za-z0-9_-]+$/);
     expect(attributes).toContain("HttpOnly");
@@ -190,6 +190,10 @@ describe("a cookie that was not given out", () => {
     expect(cleared?.value).toBe("");
     expect(cleared?.path).toBe("/");
     expect(cleared?.domain).toBeUndefined();
+    const lines = setCookieLines(out);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/SameSite=Lax/);
+    expect(lines[0]).not.toMatch(/Partitioned/);
     expect((await asking(https, HTTPS_COOKIE, token)).statusCode).toBe(401);
   });
 });

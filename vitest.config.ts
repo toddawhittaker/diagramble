@@ -7,7 +7,7 @@ export default defineConfig({
     projects: ["packages/*", "apps/*"],
     coverage: {
       provider: "v8",
-      include: ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}"],
+      include: ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}", "apps/*/dev/**/*.ts"],
       exclude: ["**/*.test.{ts,tsx}", "apps/web/src/main.tsx"],
       reporter: [["text", { skipFull: false }], "text-summary"],
       thresholds: {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type LtiLoginParams, isNavigation, isOnOrigin, startLogin } from "./login.ts";
+import { type LtiLoginParams, isFramed, isNavigation, isOnOrigin, startLogin } from "./login.ts";
 
 const settings = {
   issuer: "https://canvas.example.edu",
@@ -92,7 +92,7 @@ describe("isNavigation", () => {
   test.each([
     [undefined, true],
     ["document", true],
-    ["iframe", true],
+    ["iframe", false],
     ["empty", false],
     ["script", false],
     ["image", false],
@@ -100,5 +100,18 @@ describe("isNavigation", () => {
     [["document", "script"], false],
   ])("Sec-Fetch-Dest %j is %s", (dest, expected) => {
     expect(isNavigation({ "sec-fetch-dest": dest })).toBe(expected);
+  });
+});
+
+describe("isFramed", () => {
+  test.each([
+    [undefined, false],
+    ["document", false],
+    ["iframe", true],
+    ["frame", true],
+    ["empty", false],
+    [["iframe", "document"], false],
+  ])("Sec-Fetch-Dest %j is %s", (dest, expected) => {
+    expect(isFramed({ "sec-fetch-dest": dest })).toBe(expected);
   });
 });

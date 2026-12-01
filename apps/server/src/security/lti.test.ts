@@ -19,10 +19,9 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { endSession, sessionFor } from "../accounts/sessions.ts";
 import { findLtiMethod, setDisabled } from "../accounts/store.ts";
 import { createTestDb, type TestDb } from "../db/testing.ts";
-import { REFUSAL_SENTENCE, renderRefusalPage } from "../lti/pages.ts";
+import { FRAMED_SENTENCE, REFUSAL_SENTENCE, renderRefusalPage } from "../lti/pages.ts";
 import { stateCookieName } from "../lti/state.ts";
 import {
-  FRAME_ORIGINS,
   makeLtiSettings,
   makePlatform,
   PLATFORM,
@@ -114,12 +113,12 @@ interface Begun {
   stateCookieValue: string;
 }
 
-/** The login a browser makes inside the platform's frame. */
+/** The login a browser makes when the platform opens Diagramble in a tab of its own. */
 async function begin(target = app, name = HTTPS_STATE_COOKIE): Promise<Begun> {
   const login = await target.inject({
     url: "/lti/login",
     query: { iss: PLATFORM, login_hint: sam.sub, target_link_uri: `${HTTPS_ORIGIN}/` },
-    headers: { "sec-fetch-dest": "iframe" },
+    headers: { "sec-fetch-dest": "document" },
   });
   const redirect = new URL(login.headers.location as string);
   const value = cookieOf(login, name)?.value ?? "";
@@ -344,7 +343,7 @@ describe("the launch's Origin", () => {
     expect((await rawLaunch(app, form, begun.stateCookie, PLATFORM)).statusCode).toBe(303);
   });
 
-  test("a listed frame origin is accepted", async () => {
+  test("a listed launch origin is accepted", async () => {
     const begun = await begin();
     const form = { state: begun.state, id_token: await tokenFor(begun) };
     expect((await rawLaunch(app, form, begun.stateCookie, "https://school.instructure.com")).statusCode).toBe(303);
@@ -353,7 +352,7 @@ describe("the launch's Origin", () => {
   test.each([
     ["the app's own origin", HTTPS_ORIGIN],
     ["another site", "https://evil.example"],
-    ["a frame origin's host on another port", "https://school.instructure.com:8443"],
+    ["a launch origin's host on another port", "https://school.instructure.com:8443"],
     ["the platform's host on another scheme", PLATFORM.replace("https:", "http:")],
     ["the platform's host on another port", `${PLATFORM}:8443`],
     ["the platform's host with a path", `${PLATFORM}/`],
@@ -439,12 +438,12 @@ describe("the other routes keep the app's Origin rule when LTI is set", () => {
 
 // --- cookies ------------------------------------------------------------------------
 
-function expectLaunchCookie(line: string | undefined) {
+function expectCookie(line: string | undefined, sameSite: "Lax" | "None", secure = true) {
   expect(line).toBeDefined();
-  expect(line).toMatch(/; Secure/);
+  if (secure) expect(line).toMatch(/; Secure/);
   expect(line).toMatch(/; HttpOnly/);
-  expect(line).toMatch(/; SameSite=None/);
-  expect(line).toMatch(/; Partitioned/);
+  expect(line).toMatch(new RegExp(`; SameSite=${sameSite}(;|$)`));
+  expect(line).not.toMatch(/Partitioned/);
   expect(line).toMatch(/; Path=\/(;|$)/);
   expect(line).not.toMatch(/Domain=/i);
 }
@@ -452,15 +451,17 @@ function expectLaunchCookie(line: string | undefined) {
 describe("the cookies", () => {
   test("over https the launch session cookie has the __Host- name and every attribute", async () => {
     const run = await launch({ person: sam });
-    const line = setCookieLines(run.launch).find((l) => l.startsWith("__Host-diagramble-session="));
-    expectLaunchCookie(line);
+    const lines = setCookieLines(run.launch).filter((l) => l.startsWith("__Host-diagramble-session="));
+    expect(lines).toHaveLength(1);
+    const line = lines[0];
+    expectCookie(line, "Lax");
     expect(line).toMatch(/Max-Age=\d+/);
   });
 
-  test("the state cookie has its own __Host- name, the same attributes and ten minutes", async () => {
+  test("the state cookie has its own __Host- name, SameSite=None, no Partitioned, and ten minutes", async () => {
     const run = await launch({ person: sam });
     const line = setCookieLines(run.login).find((l) => l.startsWith("__Host-diagramble-lti-state="));
-    expectLaunchCookie(line);
+    expectCookie(line, "None");
     expect(line).toMatch(/Max-Age=600(;|$)/);
     expect(HTTPS_STATE_COOKIE).not.toBe(HTTPS_COOKIE);
   });
@@ -468,15 +469,15 @@ describe("the cookies", () => {
   test("a launch clears the state cookie with the attributes it was set with", async () => {
     const run = await launch({ person: sam });
     const line = setCookieLines(run.launch).find((l) => l.startsWith("__Host-diagramble-lti-state=;"));
-    expectLaunchCookie(line);
+    expectCookie(line, "None");
     expect(line).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
   });
 
-  test("on http://localhost the names lose the prefix and the attributes stay", async () => {
+  test("on http://localhost the names lose the prefix; the state cookie stays Secure and the session cookie is not", async () => {
     const run = await launch({ person: sam }, httpApp, HTTP_ORIGIN);
     expect(run.launch.statusCode).toBe(303);
-    expectLaunchCookie(setCookieLines(run.login).find((l) => l.startsWith(`${HTTP_STATE_COOKIE}=`)));
-    expectLaunchCookie(setCookieLines(run.launch).find((l) => l.startsWith(`${HTTP_COOKIE}=`)));
+    expectCookie(setCookieLines(run.login).find((l) => l.startsWith(`${HTTP_STATE_COOKIE}=`)), "None");
+    expectCookie(setCookieLines(run.launch).find((l) => l.startsWith(`${HTTP_COOKIE}=`)), "Lax", false);
     expect(setCookieLines(run.launch).some((l) => l.startsWith("__Host-"))).toBe(false);
   });
 
@@ -487,44 +488,52 @@ describe("the cookies", () => {
     expect(lines[0]).toMatch(/^__Host-diagramble-lti-state=;.*Max-Age=0/);
   });
 
-  test("a password sign-in stays SameSite=Lax, is not Partitioned, and clears a partitioned cookie of its name", async () => {
+  test("a password sign-in sets one SameSite=Lax cookie, not Partitioned, like a launch", async () => {
     await makeAccounts(testDb.db, ["cookieperson"]);
     const response = await signIn(app, HTTPS_ORIGIN, { username: "cookieperson", password: PASSWORD });
     expect(response.statusCode).toBe(303);
     const lines = setCookieLines(response).filter((l) => l.startsWith(`${HTTPS_COOKIE}=`));
-    expect(lines).toHaveLength(2);
-    const [session, cleared] = lines as [string, string];
-    expect(session).toMatch(/; SameSite=Lax/);
-    expect(session).toMatch(/; Secure/);
-    expect(session).toMatch(/; HttpOnly/);
-    expect(session).not.toMatch(/Partitioned/);
-    expect(cleared).toMatch(/^__Host-diagramble-session=;/);
-    expect(cleared).toMatch(/; Partitioned/);
-    expect(cleared).toMatch(/; SameSite=None/);
-    expect(cleared).toMatch(/Max-Age=0/);
+    expect(lines).toHaveLength(1);
+    expectCookie(lines[0], "Lax");
   });
 });
 
 // --- framing ------------------------------------------------------------------------
 
 describe("framing", () => {
-  const listed = `frame-ancestors ${FRAME_ORIGINS.join(" ")}`;
+  const none = "frame-ancestors 'none'";
 
-  test("the app's pages and the refusal page name the Canvas hosts", async () => {
+  test("the app's pages, the refusal page and a refused origin are never framed", async () => {
     const run = await launch({ person: sam });
     const token = cookieOf(run.launch, HTTPS_COOKIE)!.value;
     const page = await app.inject({ url: "/", headers: { cookie: `${HTTPS_COOKIE}=${token}` } });
     expect(page.statusCode).toBe(200);
-    expect(ancestors(page)).toBe(listed);
+    expect(ancestors(page)).toBe(none);
     for (const path of ["/app.js", "/assets/style.css"]) {
       const asset = await app.inject({ url: path, headers: { cookie: `${HTTPS_COOKIE}=${token}` } });
       expect(asset.statusCode).toBe(200);
-      expect(String(asset.headers["content-security-policy"])).toContain(listed);
+      expect(String(asset.headers["content-security-policy"])).toContain(none);
     }
     const refused = await launch({ person: sam, defect: "expired" });
-    expect(ancestors(refused.launch)).toBe(listed);
+    expect(ancestors(refused.launch)).toBe(none);
     const wrongOrigin = await rawLaunch(app, { state: "x", id_token: "y" }, undefined, "https://evil.example");
-    expect(ancestors(wrongOrigin)).toBe(listed);
+    expect(ancestors(wrongOrigin)).toBe(none);
+  });
+
+  test("a login that arrives inside a frame gets the framed page, the only page that may be framed", async () => {
+    const before = await count("sessions");
+    const response = await app.inject({
+      url: "/lti/login",
+      query: { iss: PLATFORM, login_hint: sam.sub, target_link_uri: `${HTTPS_ORIGIN}/` },
+      headers: { "sec-fetch-dest": "iframe" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain(FRAMED_SENTENCE);
+    expect(response.body).not.toMatch(/<form|<script/i);
+    expect(ancestors(response)).toBe("frame-ancestors *");
+    expect(response.headers.location).toBeUndefined();
+    expect(setCookieLines(response)).toEqual([]);
+    expect(await count("sessions")).toBe(before);
   });
 
   test("the sign-in page keeps 'none', including after a failed sign-in", async () => {
@@ -559,9 +568,9 @@ describe("framing", () => {
     for (const response of responses) expect(response.headers["x-frame-options"]).toBeUndefined();
   });
 
-  test("a redirect to the sign-in page and a 401 still carry a frame policy", async () => {
-    expect(ancestors(await app.inject({ url: "/", headers: { accept: "text/html" } }))).toBe(listed);
-    expect(ancestors(await app.inject({ url: "/" }))).toBe(listed);
+  test("a redirect to the sign-in page and a 401 refuse framing", async () => {
+    expect(ancestors(await app.inject({ url: "/", headers: { accept: "text/html" } }))).toBe(none);
+    expect(ancestors(await app.inject({ url: "/" }))).toBe(none);
   });
 });
 
@@ -634,7 +643,7 @@ describe("the account a launch signs in", () => {
     expect(passwordMethods).toEqual([{ kind: "password" }]);
   });
 
-  test("a launch ends the session the browser sent and makes a new one", async () => {
+  test("a launch makes a new session and leaves the one the browser sent to end at its limit", async () => {
     const accounts = await makeAccounts(testDb.db, ["sentbefore"]);
     const old = await sessionToken(testDb.db, accounts.sentbefore!, Date.now());
     const begun = await begin();
@@ -643,11 +652,11 @@ describe("the account a launch signs in", () => {
     expect(response.statusCode).toBe(303);
     const fresh = cookieOf(response, HTTPS_COOKIE)!.value;
     expect(fresh).not.toBe(old);
-    expect(await sessionFor(testDb.db, old, new Date())).toBeUndefined();
+    expect(await sessionFor(testDb.db, old, new Date())).toBeDefined();
     const now = await sessionFor(testDb.db, fresh, new Date());
     expect(now).toBeDefined();
     expect(now!.accountId).not.toBe(accounts.sentbefore!.accountId);
-    expect((await app.inject({ url: "/", headers: { cookie: `${HTTPS_COOKIE}=${old}` } })).statusCode).toBe(401);
+    await endSession(testDb.db, old);
   });
 
   test("a refused launch leaves the session the browser sent alone", async () => {
@@ -731,7 +740,7 @@ describe("start-up with some of the LTI settings", () => {
     LTI_DEPLOYMENT_ID: "deployment",
     LTI_AUTH_URL: `${PLATFORM}/authorize`,
     LTI_KEYS_URL: `${PLATFORM}/keys`,
-    LTI_FRAME_ORIGINS: PLATFORM,
+    LTI_LAUNCH_ORIGINS: PLATFORM,
     LTI_TOOL_KEY: makeLtiSettings().toolKey,
   };
 
@@ -740,7 +749,7 @@ describe("start-up with some of the LTI settings", () => {
     await expect(start(some, { logger: false })).rejects.toThrow(/LTI_AUTH_URL, LTI_TOOL_KEY are missing/);
   });
 
-  test.each(["LTI_ISSUER", "LTI_CLIENT_ID", "LTI_DEPLOYMENT_ID", "LTI_AUTH_URL", "LTI_KEYS_URL", "LTI_FRAME_ORIGINS", "LTI_TOOL_KEY"])(
+  test.each(["LTI_ISSUER", "LTI_CLIENT_ID", "LTI_DEPLOYMENT_ID", "LTI_AUTH_URL", "LTI_KEYS_URL", "LTI_LAUNCH_ORIGINS", "LTI_TOOL_KEY"])(
     "fails naming %s when it alone is missing",
     async (name) => {
       const { [name]: _gone, ...rest } = all;

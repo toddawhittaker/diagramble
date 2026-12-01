@@ -10,8 +10,8 @@ export interface LtiSettings {
   deploymentId: string;
   authUrl: string;
   keysUrl: string;
-  /** Origins allowed to frame the app. */
-  frameOrigins: string[];
+  /** The hosts the platform posts the launch from. */
+  launchOrigins: string[];
   /** The tool's RSA private key, in PEM. */
   toolKey: string;
 }
@@ -33,7 +33,7 @@ function isOrigin(value: string): boolean {
   return isAddress(value) && new URL(value).origin === value;
 }
 
-function frameOrigins(value: string): string[] {
+function launchOrigins(value: string): string[] {
   return value.trim().split(/\s+/);
 }
 
@@ -54,7 +54,7 @@ export const ltiSettingsSchema = z.object({
   LTI_DEPLOYMENT_ID: present,
   LTI_AUTH_URL: z.string().refine(isAddress),
   LTI_KEYS_URL: z.string().refine(isAddress),
-  LTI_FRAME_ORIGINS: z.string().refine((v) => v.trim() !== "" && frameOrigins(v).every(isOrigin)),
+  LTI_LAUNCH_ORIGINS: z.string().refine((v) => v.trim() !== "" && launchOrigins(v).every(isOrigin)),
   LTI_TOOL_KEY: z.string().refine(isRsaKeyOfAtLeast2048Bits),
 });
 
@@ -71,7 +71,7 @@ const rules: Record<LtiVariable, string> = {
   LTI_DEPLOYMENT_ID: "must be the platform's deployment ID",
   LTI_AUTH_URL: `must be the platform's authorization endpoint, ${ADDRESS}`,
   LTI_KEYS_URL: `must be the platform's public key set, ${ADDRESS}`,
-  LTI_FRAME_ORIGINS:
+  LTI_LAUNCH_ORIGINS:
     "must be one or more origins separated by spaces, such as https://canvas.example.edu, with no path, and https unless the host is local",
   LTI_TOOL_KEY: "must be an RSA private key in PEM form of at least 2048 bits",
 };
@@ -101,7 +101,7 @@ export function readLtiSettings(env: Record<string, string | undefined>): LtiSet
     deploymentId: s.LTI_DEPLOYMENT_ID,
     authUrl: s.LTI_AUTH_URL,
     keysUrl: s.LTI_KEYS_URL,
-    frameOrigins: frameOrigins(s.LTI_FRAME_ORIGINS),
+    launchOrigins: launchOrigins(s.LTI_LAUNCH_ORIGINS),
     toolKey: s.LTI_TOOL_KEY,
   };
 }

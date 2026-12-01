@@ -1,7 +1,8 @@
 // Only one tab edits a project at a time (docs/SPEC.md section 3.9). The editing
 // tab holds a lease of a minute on the server and renews it with a heartbeat while
 // it is visible, and at once when it becomes visible again. It gives the lease up as
-// the page goes away. A read-only tab sends no heartbeat, so it never claims a free
+// the page goes away, and a page going into the back and forward cache turns read-only
+// then, so a tab restored from the cache comes back read-only until it takes over. A read-only tab sends no heartbeat, so it never claims a free
 // lease for a document it has not loaded; it edits only through a takeover.
 import type { SaveApi, TakeOverResult } from "./api.ts";
 import { type Clock, type SaveQueue, sends } from "./queue.ts";
@@ -67,8 +68,16 @@ export function createEditing(options: EditingOptions): Editing {
     else stop();
   }
 
-  function onPageHide(): void {
-    if (queue.status().state !== "readOnly") api.release(projectId, queue.editSessionId());
+  // The lease is given up as the page goes. A page going into the back and forward cache
+  // may come back, so it turns read-only now, before it can be shown again: a restored
+  // tab then sends no heartbeat and edits only through a takeover.
+  function onPageHide(event: Event): void {
+    if (queue.status().state === "readOnly") return;
+    api.release(projectId, queue.editSessionId());
+    if ((event as PageTransitionEvent).persisted) {
+      stop();
+      queue.loseEditing();
+    }
   }
 
   // Stop when the queue stops sending, and start again when it sends once more.

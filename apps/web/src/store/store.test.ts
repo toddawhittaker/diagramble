@@ -154,3 +154,77 @@ test("a store can start from any session", () => {
   const session = startSession(emptyDocument());
   expect(createStore(session).getSession()).toBe(session);
 });
+
+// SPEC.md section 3.9: every accepted command is saved, and a tab that cannot save
+// refuses changes in a plain sentence rather than making ones it would lose.
+describe("a store connected to a saver", () => {
+  function connected(refusal: string | null = null) {
+    const store = freshStore();
+    const saver = { refusal: vi.fn(() => refusal), enqueue: vi.fn() };
+    store.connect(saver);
+    return { store, saver };
+  }
+
+  test("hands each accepted command to the saver, undo and redo among them, in order", () => {
+    const { store, saver } = connected();
+    addEntity(store, "e1", "Client");
+    store.dispatch({ type: "undo" });
+    store.dispatch({ type: "redo" });
+    expect(saver.enqueue.mock.calls.map(([command]) => command.type)).toEqual(["addExternalEntity", "undo", "redo"]);
+  });
+
+  test("does not hand on a command the model refused", () => {
+    const { store, saver } = connected();
+    store.dispatch({ type: "undo" });
+    expect(saver.enqueue).not.toHaveBeenCalled();
+  });
+
+  test("while the saver refuses, refuses with its sentence and changes nothing", () => {
+    const { store, saver } = connected("This tab is read-only.");
+    const before = store.getSession();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(addEntity(store, "e1", "Client")).toEqual({ ok: false, code: "refused", message: "This tab is read-only." });
+    expect(store.getSession()).toBe(before);
+    expect(saver.enqueue).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("load", () => {
+  test("shows the saved document with nothing to undo or redo, and notifies", () => {
+    const store = freshStore();
+    addEntity(store, "e1", "Client");
+    store.dispatch({ type: "undo" });
+    const saved = newProjectSession().doc;
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.load(saved);
+    expect(store.getSession()).toEqual({ doc: saved, undo: [], redo: [] });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test("hands nothing to the saver", () => {
+    const store = freshStore();
+    const saver = { refusal: () => null, enqueue: vi.fn() };
+    store.connect(saver);
+    store.load(newProjectSession().doc);
+    expect(saver.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe("followIds", () => {
+  test("later edits and undo carry the new id, and subscribers hear of it", () => {
+    const store = freshStore();
+    addEntity(store, "e1", "Client");
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.followIds({ e1: "n1" });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSession().doc.elements["n1"]?.name).toBe("Client");
+    expect(store.dispatch({ type: "rename", args: { elementId: "n1", name: "Patron" } }).ok).toBe(true);
+    store.dispatch({ type: "undo" });
+    store.dispatch({ type: "undo" });
+    expect(store.getSession().doc.elements["n1"]).toBeUndefined();
+  });
+});
