@@ -1,8 +1,32 @@
 import fastifyStatic from "@fastify/static";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 
-/** The prototype's build at `/`, reached only signed in because the guard runs first. */
+/** Paths that are never a page: the API, the Canvas launch, and the built files. */
+const NOT_PAGES = ["/api", "/lti", "/assets"];
+
+function isPageRequest(request: FastifyRequest): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (!(request.headers.accept?.includes("text/html") ?? false)) return false;
+  const pathname = request.url.split("?")[0] ?? "";
+  return !NOT_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/**
+ * The web build at `/`, reached only signed in because the guard runs first. A page
+ * address with no file, such as a deep link `/courses/<id>/`, gets `index.html` so the
+ * router can read it; a missing asset, the API and the launch still answer 404
+ * (SPEC.md section 3.9).
+ */
 export async function staticFiles(app: FastifyInstance, root: string): Promise<void> {
   // A dotfile such as `.env` is never served (SPEC.md section 1, "Sign-in").
   await app.register(fastifyStatic, { root, prefix: "/", dotfiles: "deny" });
+  app.setNotFoundHandler((request, reply) => {
+    if (isPageRequest(request)) return reply.sendFile("index.html");
+    // What Fastify's own 404 sends.
+    return reply.code(404).send({
+      message: `Route ${request.method}:${request.url} not found`,
+      error: "Not Found",
+      statusCode: 404,
+    });
+  });
 }
