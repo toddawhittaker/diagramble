@@ -5,7 +5,8 @@
 // The tab gives up its editing lease before the form goes (docs/SPEC.md section 3.9): once
 // the session has ended the server refuses the release, and signing straight back in would
 // open read-only until the lease ran out. A release with no answer holds sign-out up for two
-// seconds at most; the lease then lapses on its own.
+// seconds at most; the lease then lapses on its own. While it waits the button says so and
+// keeps the focus, but takes no second press.
 import { type FormEvent, useState } from "react";
 import { Button } from "react-aria-components";
 import { courseId, releaseEditing } from "../launch/hooks.ts";
@@ -28,7 +29,7 @@ export function SignOut() {
   return (
     <form className="sign-out" method="post" action="/sign-out" onSubmit={onSubmit}>
       <Button className="btn" type="submit" isPending={leaving}>
-        Sign out
+        {leaving ? "Signing out…" : "Sign out"}
       </Button>
     </form>
   );

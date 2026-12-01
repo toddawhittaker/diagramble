@@ -5,12 +5,13 @@
 //
 // The list is a panel beside the main area, or under it in a narrow window. Its heading
 // folds it to a strip that keeps the count, and a separator on its inner edge resizes it
-// by pointer or keyboard; the size and the fold are kept in this browser (./panel.ts).
+// by keyboard, by dragging, or by a click that switches between the default and the largest
+// size; the size and the fold are kept in this browser (./panel.ts).
 import { describeFinding, getFindings, type Severity } from "@diagramble/rules";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "react-aria-components";
 import { useDocument } from "../store/hooks.ts";
-import { BESIDE_FROM, clamp, heightBounds, readPrefs, sizeForKey, widthBounds, writePrefs } from "./panel.ts";
+import { BESIDE_FROM, clamp, heightBounds, readPrefs, sizeForClick, sizeForKey, widthBounds, writePrefs } from "./panel.ts";
 import "./findings.css";
 
 const WORDS: Record<Severity, string> = { error: "Error", warning: "Warning" };
@@ -74,19 +75,30 @@ export function FindingsList() {
     resize(next);
   }
 
-  // The drag is followed on the window, so it holds when the pointer leaves the thin edge.
+  // The drag is followed on the window, so it holds when the pointer leaves the edge. A press
+  // that never moves is a click; any movement makes it a drag, even one that comes back.
   function onPointerDown(event: PointerEvent): void {
     if (event.button !== 0) return;
     event.preventDefault();
     const start = beside ? event.clientX : event.clientY;
-    const move = (to: globalThis.PointerEvent) => resize(clamp(size + start - (beside ? to.clientX : to.clientY), bounds));
+    let dragged = false;
+    const move = (to: globalThis.PointerEvent) => {
+      const at = beside ? to.clientX : to.clientY;
+      if (at === start && !dragged) return;
+      dragged = true;
+      resize(clamp(size + start - at, bounds));
+    };
+    const up = () => {
+      if (!dragged) resize(sizeForClick(size, bounds, beside));
+      end();
+    };
     const end = () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", end);
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
+    window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", end);
   }
 
@@ -109,6 +121,7 @@ export function FindingsList() {
           aria-valuenow={size}
           aria-valuemin={bounds.min}
           aria-valuemax={bounds.max}
+          aria-valuetext={`${size} pixels ${beside ? "wide" : "tall"}`}
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
         />

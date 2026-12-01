@@ -130,6 +130,56 @@ for (const { width, beside } of SIZES) {
   }
 }
 
+// WCAG 1.4.10: folded, the strip keeps to the window, so the page never scrolls and the top
+// bar stays in view, with or without the notice, beside or under the main area.
+for (const { width } of SIZES) {
+  for (const notice of [false, true]) {
+    test(`at ${width} by 800 ${notice ? "with" : "without"} the notice, the folded findings keep the page to the window`, async () => {
+      await page.viewport(width, 800);
+      localStorage.setItem("diagramble.findings-panel", JSON.stringify({ folded: true }));
+      closers.push(() => localStorage.removeItem("diagramble.findings-panel"));
+      if (notice) {
+        const routes = createFakeApi();
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        await fakeLaunch(`/courses/${NOTICE_COURSE}/`, routes);
+        closers.push(endLaunches);
+      }
+      open(`/diagrams/${top()}`, true);
+      const noticeText = page.getByText("This project is open in another tab.");
+      if (notice) await expect.element(noticeText).toBeVisible();
+      await expect.element(page.getByRole("button", { name: /^Findings \d+$/ })).toHaveAttribute("aria-expanded", "false");
+      expect(document.documentElement.scrollHeight).toBe(window.innerHeight);
+      expect(page.getByRole("complementary").element().getBoundingClientRect().bottom).toBeLessThanOrEqual(800);
+    });
+  }
+}
+
+// The separator's 24-pixel target lies wholly in the panel, so it never covers the main
+// area or its scrollbar.
+for (const { width } of SIZES) {
+  test(`at ${width} by 800 the separator's target does not reach into the main area`, async () => {
+    await page.viewport(width, 800);
+    localStorage.removeItem("diagramble.findings-panel");
+    open(`/diagrams/${top()}`, true);
+    const target = page.getByRole("separator", { name: "Findings size" }).element().getBoundingClientRect();
+    const main = page.getByRole("main").element().getBoundingClientRect();
+    const overlaps = target.left < main.right && main.left < target.right && target.top < main.bottom && main.top < target.bottom;
+    expect(overlaps).toBe(false);
+    // Nor does it cover the heading's chevron and words, or the start of a finding's text.
+    const toggle = page.getByRole("button", { name: /^Findings \d+$/ }).element();
+    const clear = (r: DOMRect) => (width === 1280 ? r.left >= target.right : r.top >= target.bottom);
+    const words = document.createRange();
+    words.selectNodeContents(toggle);
+    expect(clear(words.getBoundingClientRect())).toBe(true);
+    const finding = document.querySelector(".finding-tags, .findings-none");
+    if (width === 1280 && finding) {
+      const text = document.createRange();
+      text.selectNodeContents(finding);
+      expect(text.getBoundingClientRect().left).toBeGreaterThanOrEqual(target.right);
+    }
+  });
+}
+
 test("the findings fold to a strip beside the main area, which widens to take the room", async () => {
   await page.viewport(1280, 800);
   localStorage.removeItem("diagramble.findings-panel");
