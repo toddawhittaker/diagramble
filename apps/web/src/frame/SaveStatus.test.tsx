@@ -11,6 +11,20 @@ import { SaveStatus } from "./SaveStatus.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// One course for each test, each a UUID, which the save routes require.
+const COURSE = {
+  statusSaved: "faac2646-74a7-456d-8433-b44ff135181e",
+  statusSaving: "8e715c01-8b43-4cab-8045-d5d266cf6a4c",
+  statusOffline: "901dcc38-4214-4eb0-8e02-970b00ade661",
+  statusUnopened: "710d2857-df8c-4168-81e6-e348a3a004b0",
+  statusRetry: "180f8d98-b8d4-41e1-80b6-189d25a6e231",
+  statusCanvas: "ad660b32-2c8d-488c-8f23-7580968a65d8",
+  statusDropped: "b557d6bf-7477-44ae-80d7-009bbd18eb77",
+  statusSync: "a5830201-7a82-407b-81dc-e45366f7ee2a",
+  statusGone: "d8cfb936-4e6e-4bc4-8f79-3dd556263050",
+  statusLarge: "48493bee-52ba-405d-8604-468196369598",
+};
+
 let routes: FakeHandler;
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -32,7 +46,7 @@ const show = () => act(() => root.render(<SaveStatus />));
 const spoken = () => page.elementLocator(host.querySelector("[aria-live=polite]") as HTMLElement);
 
 test("a saved project shows the local time it was saved, in muted text, and says nothing aloud", async () => {
-  await fakeLaunch("/courses/status-saved/", routes);
+  await fakeLaunch(`/courses/${COURSE.statusSaved}/`, routes);
   show();
   const line = page.getByText(/^Saved \d{1,2}:\d{2}/);
   await expect.element(line).toBeInTheDocument();
@@ -45,7 +59,7 @@ test("a saved project shows the local time it was saved, in muted text, and says
 });
 
 test("a change on its way shows Saving…, and an ordinary save is never announced", async () => {
-  const launch = await fakeLaunch("/courses/status-saving/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusSaving}/`, routes);
   show();
   edit(launch, "First");
   await expect.element(page.getByText(/^Saved /)).toBeInTheDocument();
@@ -57,7 +71,7 @@ test("a change on its way shows Saving…, and an ordinary save is never announc
 });
 
 test("offline after opening counts the changes waiting, and they go once the connection is back", async () => {
-  const launch = await fakeLaunch("/courses/status-offline/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusOffline}/`, routes);
   show();
   launch.answer("network");
   act(() => {
@@ -76,7 +90,7 @@ test("offline after opening counts the changes waiting, and they go once the con
 });
 
 test("a project that could not open offers Retry, which opens it", async () => {
-  const launch = await fakeLaunch("/courses/status-unopened/", routes, "network");
+  const launch = await fakeLaunch(`/courses/${COURSE.statusUnopened}/`, routes, "network");
   show();
   await expect.element(page.getByText(/^Not opened — offline\./)).toBeInTheDocument();
   launch.answer("routes");
@@ -86,7 +100,7 @@ test("a project that could not open offers Retry, which opens it", async () => {
 });
 
 test("signed out, Retry sends the waiting changes once the student has signed in again", async () => {
-  const launch = await fakeLaunch("/courses/status-retry/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusRetry}/`, routes);
   show();
   launch.answer({ status: 401 });
   act(() => edit(launch, "Kept"));
@@ -111,7 +125,7 @@ test("signed out, a password account is offered sign-in in a new tab and Retry",
 });
 
 test("signed out, a Canvas account is told to launch Diagramble again from Canvas", async () => {
-  const launch = await fakeLaunch("/courses/status-canvas/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusCanvas}/`, routes);
   show();
   launch.answer({ status: 401 });
   act(() => edit(launch, "Mine"));
@@ -120,7 +134,7 @@ test("signed out, a Canvas account is told to launch Diagramble again from Canva
 });
 
 test("changes dropped when another tab took over are counted", async () => {
-  const launch = await fakeLaunch("/courses/status-dropped/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusDropped}/`, routes);
   show();
   launch.answer({ status: 409, body: { code: "notEditing" } });
   act(() => edit(launch, "Lost"));
@@ -130,7 +144,7 @@ test("changes dropped when another tab took over are counted", async () => {
 });
 
 test("out of step with the saved project says the change is not saved", async () => {
-  const launch = await fakeLaunch("/courses/status-sync/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusSync}/`, routes);
   show();
   launch.answer({ status: 409, body: { code: "outOfOrder", expected: 99 } });
   act(() => edit(launch, "Late"));
@@ -139,14 +153,14 @@ test("out of step with the saved project says the change is not saved", async ()
 });
 
 test("a project that was not found says so", async () => {
-  await fakeLaunch("/courses/status-gone/", routes, { status: 404, body: { code: "notFound" } });
+  await fakeLaunch(`/courses/${COURSE.statusGone}/`, routes, { status: 404, body: { code: "notFound" } });
   show();
   await expect.element(page.getByText(/— this project was not found/)).toBeInTheDocument();
   await expect.element(spoken()).toHaveTextContent("Not saved: this project was not found.");
 });
 
 test("a project over its size limit says so", async () => {
-  const launch = await fakeLaunch("/courses/status-large/", routes);
+  const launch = await fakeLaunch(`/courses/${COURSE.statusLarge}/`, routes);
   show();
   launch.answer({ status: 413, body: { code: "tooLarge" } });
   act(() => edit(launch, "Big"));

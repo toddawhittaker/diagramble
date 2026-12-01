@@ -13,6 +13,18 @@ import "./frame.css";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// One course for each test, each a UUID, which the save routes require.
+const COURSE = {
+  noticeNone: "93b99f58-3564-4a8b-8c11-e700b05a0114",
+  noticeSync: "9127a7b1-c824-4024-8c2b-4eaf2c5d9a0f",
+  noticeReadOnly: "69759686-5003-4a11-863d-b3c6b4c0919e",
+  noticeCancel: "1d555d81-d3b9-474c-8b80-3fbe7da799be",
+  noticeEscape: "46177b27-6f88-41b9-8fa8-ac2ad111bce0",
+  noticeConfirm: "111e4acb-34e0-42e2-886b-591c9058c1ae",
+  noticeFailed: "a37d1558-f844-4e8e-8def-488d3e167493",
+  noticeBusy: "cc08eb35-3f37-4090-867a-a8a6535eb55e",
+};
+
 let routes: FakeHandler;
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -41,13 +53,13 @@ async function secondTab(course: string) {
 }
 
 test("a tab that may edit shows no notice", async () => {
-  await fakeLaunch("/courses/notice-none/", routes);
+  await fakeLaunch(`/courses/${COURSE.noticeNone}/`, routes);
   show();
   expect(host.textContent).toBe("");
 });
 
 test("a read-only tab says the project is open in another tab and may be out of date", async () => {
-  await secondTab("notice-read-only");
+  await secondTab(COURSE.noticeReadOnly);
   show();
   await expect.element(page.getByText("This project is open in another tab.")).toBeInTheDocument();
   await expect.element(page.getByText(/may be out of date/)).toBeInTheDocument();
@@ -55,7 +67,7 @@ test("a read-only tab says the project is open in another tab and may be out of 
 });
 
 test("Take over editing asks first, and Cancel takes nothing", async () => {
-  const tab = await secondTab("notice-cancel");
+  const tab = await secondTab(COURSE.noticeCancel);
   show();
   await userEvent.click(takeOverButton());
   await expect.element(dialog()).toBeVisible();
@@ -68,7 +80,7 @@ test("Take over editing asks first, and Cancel takes nothing", async () => {
 });
 
 test("Escape in the question takes nothing either", async () => {
-  const tab = await secondTab("notice-escape");
+  const tab = await secondTab(COURSE.noticeEscape);
   show();
   await userEvent.click(takeOverButton());
   await expect.element(dialog()).toBeVisible();
@@ -78,7 +90,7 @@ test("Escape in the question takes nothing either", async () => {
 });
 
 test("confirming takes over editing, and the notice goes", async () => {
-  const tab = await secondTab("notice-confirm");
+  const tab = await secondTab(COURSE.noticeConfirm);
   show();
   await userEvent.click(takeOverButton());
   await userEvent.click(dialog().getByRole("button", { name: "Take over editing" }));
@@ -87,7 +99,7 @@ test("confirming takes over editing, and the notice goes", async () => {
 });
 
 test("a takeover that fails says why in plain words, and the notice stays", async () => {
-  const tab = await secondTab("notice-failed");
+  const tab = await secondTab(COURSE.noticeFailed);
   show();
   tab.answer({ status: 404, body: { code: "notFound" } });
   await userEvent.click(takeOverButton());
@@ -103,7 +115,7 @@ test("a takeover that fails says why in plain words, and the notice stays", asyn
 });
 
 test("the button says it is working while the takeover is on its way", async () => {
-  const tab = await secondTab("notice-busy");
+  const tab = await secondTab(COURSE.noticeBusy);
   show();
   tab.answer("never");
   await userEvent.click(takeOverButton());
@@ -112,7 +124,7 @@ test("the button says it is working while the takeover is on its way", async () 
 });
 
 test("a tab out of step offers Reload project, which reloads", async () => {
-  const tab = await fakeLaunch("/courses/notice-sync/", routes);
+  const tab = await fakeLaunch(`/courses/${COURSE.noticeSync}/`, routes);
   show();
   tab.answer({ status: 409, body: { code: "outOfOrder", expected: 99 } });
   act(() => edit(tab, "Late"));
