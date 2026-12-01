@@ -16,8 +16,8 @@ The project's author chose style A, Drafting Paper, on 17 November 2026, and ask
 a dark mode as well. Styles B and C below were not chosen and are kept as a record.
 
 Both modes use the typefaces, shapes and rules of style A. Only the colours change. The
-app follows the computer's own light or dark setting at first, and a switch in the top
-bar changes it. A PDF export always uses the light colours, so the page handed in looks
+app follows the computer's own light or dark setting at first, and the account menu at
+the end of the top bar changes it. A PDF export always uses the light colours, so the page handed in looks
 like the textbook.
 
 | Colour | Light | Dark | Its one meaning |

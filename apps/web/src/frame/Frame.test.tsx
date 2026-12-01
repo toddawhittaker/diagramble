@@ -7,7 +7,6 @@ import { page, userEvent } from "vitest/browser";
 import { createFakeApi } from "../../dev/fake-api.ts";
 import { routes } from "../routes.tsx";
 import { dispatch, store } from "../store/store.ts";
-import { setColourMode } from "../theme/colourMode.ts";
 import "../theme/theme.css";
 import { endLaunches, fakeLaunch } from "./fake-launch.ts";
 import { FOCUS_HEADING } from "./view.ts";
@@ -214,10 +213,15 @@ test("under the main area the findings take the height the separator gives them"
   expect(page.getByRole("main").element().getBoundingClientRect().bottom).toBeLessThanOrEqual(aside.getBoundingClientRect().top);
 });
 
-// A frame with no launch has no course, so the password account's Sign out shows.
-test("the top bar ends with Sign out for a password account", async () => {
+// A frame with no launch has no course, so the password account's Sign out shows, and
+// the account button ends the bar.
+test("the top bar ends with Sign out for a password account, then the account button", async () => {
   open(`/diagrams/${top()}`);
-  await expect.element(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  const banner = page.getByRole("banner");
+  await expect.element(banner.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  const buttons = [...banner.element().querySelectorAll("button")];
+  expect(buttons.at(-2)?.textContent).toBe("Sign out");
+  expect(buttons.at(-1)?.getAttribute("aria-label")).toMatch(/^Account/);
 });
 
 test("the top bar names the product and the project", async () => {
@@ -225,7 +229,7 @@ test("the top bar names the product and the project", async () => {
   const banner = page.getByRole("banner");
   await expect.element(banner.getByRole("img", { name: "Diagramble" })).toBeInTheDocument();
   await expect.element(banner.getByText("Untitled project")).toBeInTheDocument();
-  await expect.element(banner.getByRole("radiogroup", { name: "Colour mode" })).toBeInTheDocument();
+  await expect.element(banner.getByRole("button", { name: /^Account/ })).toBeInTheDocument();
 });
 
 test("the navigator nests each diagram under the one it expands, and marks the open one", async () => {
@@ -365,24 +369,4 @@ test("an ordinary link leaves the focus where it was", async () => {
   await act(() => router.navigate(`/diagrams/${level0}/outline`));
   await expect.element(page.getByRole("heading", { level: 1, name: "Level 0" })).toBeInTheDocument();
   expect(document.activeElement?.tagName).not.toBe("H1");
-});
-
-// WCAG 2.1.1 and the radio pattern: one Tab stop, on the checked mode.
-test("Tab into the colour switch lands on the checked mode", async () => {
-  setColourMode("dark");
-  // The choice is kept in this browser; later test files expect none.
-  closers.push(() => {
-    localStorage.removeItem("diagramble.colour-mode");
-    delete document.documentElement.dataset.theme;
-  });
-  open(`/diagrams/${top()}`);
-  const dark = page.getByRole("radio", { name: "Dark" });
-  await expect.element(dark).toBeChecked();
-  // The pencil comes just before the colour switch in the top bar.
-  (page.getByRole("button", { name: "Rename project" }).element() as HTMLElement).focus();
-  await userEvent.keyboard("{Tab}");
-  await expect.element(dark).toHaveFocus();
-  await userEvent.keyboard("{ArrowLeft}");
-  await expect.element(page.getByRole("radio", { name: "Light" })).toBeChecked();
-  expect(document.documentElement.dataset.theme).toBe("light");
 });

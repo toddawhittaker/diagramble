@@ -104,7 +104,7 @@
   gap: 8px;
 }
 
-/* A narrow bar has no room for the field beside the product and the colour switch, so
+/* A narrow bar has no room for the field beside the product and the account button, so
    the field takes a line of its own under them. */
 @container topbar (width < 720px) {
   .topbar-rename {
@@ -171,7 +171,7 @@
   white-space: nowrap;
 }
 
-/* The same height as the colour switch beside them. */
+/* Small buttons, so the bar keeps its 48 pixels. */
 .save-status-retry,
 .sign-out .btn {
   height: 26px;
@@ -181,6 +181,66 @@
 
 .sign-out {
   display: flex;
+}
+
+/* ---- The account button, last in the top bar, and its menu ---- */
+
+/* The one round control in the bar, as the user asked for: it stands for a person, not
+   an action. An ink ring on paper, like a button's outline. */
+.account-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.account-button[data-hovered],
+.account-button[data-pressed],
+.account-button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.account-button[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+
+.account-figure {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.account-popover {
+  min-inline-size: 12rem;
+  max-inline-size: min(20rem, calc(100vw - 16px));
+}
+
+.account-person {
+  padding: 10px 12px 8px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.account-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.account-login {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 /* ---- The notice under the top bar while this tab may not edit ---- */

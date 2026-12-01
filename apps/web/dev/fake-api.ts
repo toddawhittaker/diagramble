@@ -3,7 +3,8 @@
 // the five requests of apps/server/src/projects/routes.ts (open, save one command,
 // heartbeat, release, take over) with the same status codes, error codes and bodies,
 // and keeps one project for each course, or for the signed-in account's own project
-// when the course is null. Nothing is kept past the process: a restart empties it.
+// when the course is null. Nothing is kept past the process: a restart empties it. It
+// also answers `GET /api/me` with one invented person, for the account button.
 //
 // It does no sign-in, Origin or rate checks, and it keeps no snapshots; each project
 // keeps its whole command log in memory, which a trial never outgrows. It is a Vite
@@ -32,6 +33,10 @@ const UNDO_WINDOW = 1000;
 const SMALL_BODY_BYTES = 4 * 1024;
 
 const PREFIX = "/api/projects/";
+const ME = "/api/me";
+
+/** The person every session of the fake belongs to. */
+export const FAKE_PERSON = { name: "Sam Student", login: "sam.student" } as const;
 
 // The server makes these ids in base64url; nothing else names a session.
 const editSessionId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
@@ -64,7 +69,7 @@ export type FakeRequest = { method: string; path: string; body: string | null };
 /** One reply: a status and, except for 204, the JSON body. */
 export type FakeReply = { status: number; body?: unknown };
 
-/** Answers a request, or `undefined` when the path is not under /api/projects/. */
+/** Answers a request, or `undefined` when the path is neither /api/me nor under /api/projects/. */
 export type FakeHandler = (request: FakeRequest) => FakeReply | undefined;
 
 type LogRow = { seq: number; editSessionId: string; command: Command; entry: LogEntry; createdAt: number };
@@ -291,6 +296,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeHandler {
   }
 
   return ({ method, path, body }) => {
+    if (path === ME) return method === "GET" ? reply(200, { ...FAKE_PERSON }) : notFound();
     if (!path.startsWith(PREFIX)) return undefined;
     const rest = path.slice(PREFIX.length).split("/");
     const [first, second, extra] = rest;
@@ -329,11 +335,11 @@ async function readBody(request: Connect.IncomingMessage, limit: number): Promis
   return text + decoder.decode();
 }
 
-/** The handler as Connect middleware: it answers /api/projects/ and passes every other request on. */
+/** The handler as Connect middleware: it answers /api/me and /api/projects/ and passes every other request on. */
 export function fakeApiMiddleware(handler: FakeHandler = createFakeApi()): Connect.NextHandleFunction {
   return (request, response, next) => {
     const path = (request.url ?? "").split("?")[0] ?? "";
-    if (!path.startsWith(PREFIX)) {
+    if (path !== ME && !path.startsWith(PREFIX)) {
       next();
       return;
     }
@@ -354,7 +360,7 @@ export function fakeApiMiddleware(handler: FakeHandler = createFakeApi()): Conne
   };
 }
 
-/** The Vite plugin: the fake answers /api/projects/ under `vite dev` and `vite preview`, and in no build. */
+/** The Vite plugin: the fake answers /api/me and /api/projects/ under `vite dev` and `vite preview`, and in no build. */
 export function fakeApi(): Plugin {
   const middleware = fakeApiMiddleware();
   return {

@@ -8,12 +8,11 @@ import { launch, nextSave } from "./launch.ts";
 const notice = (page: Page) => page.getByText("This project is open in another tab.", { exact: true });
 
 test("a second tab is read-only until it takes over editing, and the first tab then loses it", async ({ context }) => {
-  const first = await context.newPage();
-  await launch(first, { person: "lee", course: "is301" });
+  const mock = await context.newPage();
+  const { tab: first } = await launch(mock, { person: "lee", course: "is301" });
   await expect(notice(first)).toHaveCount(0);
 
-  const second = await context.newPage();
-  await launch(second, { person: "lee", course: "is301" });
+  const { tab: second } = await launch(mock, { person: "lee", course: "is301" });
   await expect(notice(second)).toBeVisible();
   await expect(second.getByText("Read-only in this tab")).toBeVisible();
 

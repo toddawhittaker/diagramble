@@ -31,7 +31,7 @@ export function CanvasMenu({ label, at, entries, onAction, onDismiss }: Props) {
           would otherwise hold a fixed position inside it. */}
       {createPortal(<span ref={anchor} className="canvas-menu-anchor" style={{ left: at.x, top: at.y }} />, document.body)}
       <Popover
-        className="canvas-menu-popover"
+        className="menu-popover canvas-menu-popover"
         aria-label={label}
         triggerRef={anchor}
         isOpen
@@ -50,7 +50,7 @@ export function CanvasMenu({ label, at, entries, onAction, onDismiss }: Props) {
           }}
         >
           <Menu
-            className="canvas-menu"
+            className="menu"
             aria-label={label}
             autoFocus="first"
             onAction={(key) => onAction(String(key))}
@@ -60,7 +60,7 @@ export function CanvasMenu({ label, at, entries, onAction, onDismiss }: Props) {
                 key={entry.id}
                 id={entry.id}
                 textValue={entry.label}
-                className={entry.refusal === undefined ? "canvas-menu-item" : "canvas-menu-item is-refused"}
+                className={entry.refusal === undefined ? "menu-item" : "menu-item is-refused"}
               >
                 <Text slot="label">
                   {entry.label}

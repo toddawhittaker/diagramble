@@ -30,6 +30,8 @@ export interface LtiLaunch {
   /** The custom claim `login_id`, unchecked: `chooseLtiLogin` decides whether it is usable. */
   loginId: string | null;
   email: string | null;
+  /** The person's name as the platform gives it, cut to `MAX_DISPLAY_NAME` characters; null when the token gives none. */
+  displayName: string | null;
   context: { id: string; title: string };
   role: CourseRole;
 }
@@ -56,6 +58,8 @@ export interface ValidateLaunchInput {
 const CLAIM = "https://purl.imsglobal.org/spec/lti/claim/";
 const CLOCK_SKEW_SECONDS = 60;
 const MAX_ID_LENGTH = 255;
+/** The most characters of a display name that are kept (SPEC.md section 1, "Canvas launch"). */
+export const MAX_DISPLAY_NAME = 200;
 
 function isString(value: unknown): value is string {
   return typeof value === "string";
@@ -143,6 +147,17 @@ function loginIdOf(claims: Record<string, unknown>): string | null {
 }
 
 /**
+ * The person's name: the `name` claim, else the given and family names joined by a
+ * space. Anything but a non-empty string counts as missing. Cut by characters, not
+ * UTF-16 units, so a pair is never split.
+ */
+function displayNameOf(claims: Record<string, unknown>): string | null {
+  const text = (value: unknown): string => (isString(value) ? value.trim() : "");
+  const name = text(claims.name) || [text(claims.given_name), text(claims.family_name)].filter(Boolean).join(" ");
+  return name === "" ? null : [...name].slice(0, MAX_DISPLAY_NAME).join("");
+}
+
+/**
  * Check a launch's `id_token` against the login it answers, and say who the
  * person is and which course they came from. The signature is checked before
  * any claim is trusted; every refusal carries one reason code.
@@ -184,6 +199,7 @@ export async function validateLaunch(idToken: string, input: ValidateLaunchInput
       subject: sub,
       loginId: loginIdOf(claims),
       email: isString(claims.email) && claims.email !== "" ? claims.email : null,
+      displayName: displayNameOf(claims),
       context,
       role: mapLtiRoles(claims[`${CLAIM}roles`]),
     },

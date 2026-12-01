@@ -117,6 +117,10 @@ describe("the launch page", () => {
     expect(page).toContain('<label for="person">');
   });
 
+  it("launches in a new tab, as Canvas does, so the launch page stays open for the next one", async () => {
+    expect(await (await fetch(`${base}/`)).text()).toContain('<form method="post" action="/start" target="_blank">');
+  });
+
   it("escapes what it prints", () => {
     expect(escapeHtml(`<a href="x">&'`)).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
   });

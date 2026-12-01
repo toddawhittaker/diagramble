@@ -10,6 +10,7 @@ import type { Connect } from "vite";
 import { describe, expect, test } from "vitest";
 import {
   createFakeApi,
+  FAKE_PERSON,
   type FakeHandler,
   type FakeReply,
   fakeApi,
@@ -527,7 +528,7 @@ describe("the Vite plugin and its middleware", () => {
     middleware(makeRequest(method, url, chunks) as never, response as never, () => {
       passedOn = true;
     });
-    if (url.startsWith("/api/projects/")) await finished;
+    if (url.startsWith("/api/projects/") || url.startsWith("/api/me")) await finished;
     return { sent, passedOn };
   }
 
@@ -535,6 +536,16 @@ describe("the Vite plugin and its middleware", () => {
     const result = await run(fakeApiMiddleware(), "GET", "/index.html?x=1");
     expect(result.passedOn).toBe(true);
     expect(result.sent.status).toBe(0);
+  });
+
+  test("GET /api/me answers the fake's person as JSON; another method is a 404", async () => {
+    const middleware = fakeApiMiddleware();
+    const me = await run(middleware, "GET", "/api/me");
+    expect(me.passedOn).toBe(false);
+    expect(me.sent.status).toBe(200);
+    expect(me.sent.headers["content-type"]).toContain("application/json");
+    expect(JSON.parse(me.sent.body ?? "")).toEqual({ name: FAKE_PERSON.name, login: FAKE_PERSON.login });
+    expect((await run(middleware, "POST", "/api/me", ["{}"])).sent.status).toBe(404);
   });
 
   test("a request without a URL goes on to Vite", async () => {
