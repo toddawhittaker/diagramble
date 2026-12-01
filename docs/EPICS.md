@@ -74,7 +74,7 @@ Release 0 proves the risky parts (VISION.md section 11, "Release 0"; SPEC.md sec
 | --- | --- | --- |
 | Balancing through the dictionary is right on three cases, one with a flow split into parts | 2, 3 | Epic 5 |
 | One element on two diagrams is renamed once, and both update | 1, 4 | Epic 2 in the model, Epic 6 on screen |
-| A launch from a mock LTI 1.3 platform, including one inside a frame, signs the user in and opens their saved project | 6, 7 | Epic 4, then Epic 7, then Epic 8 |
+| A launch from a mock LTI 1.3 platform opens Diagramble in a tab of its own, signs the user in and opens their saved project | 6, 7 | Epic 4, then Epic 7, then Epic 8 |
 | A keyboard-only user builds a context diagram in the outline view | 5 | Epic 6 |
 
 ### Epic 1: Foundation
@@ -205,11 +205,11 @@ Epics 2, 5 and 6. Size M.
 - A mock LTI 1.3 platform in `packages/mock-lti` for development, CI and the Release 0
   trial (SPEC.md sections 2 item 6 and 12): people and courses to launch as, a launch
   that sends each person's login ID in the custom claim `login_id`, a course page that
-  frames the tool, a roster service, and a signed-launch generator with 16 deliberate
-  defects for negative tests. It is never in the Docker image.
+  can frame the tool, a roster service, and a signed-launch generator with 16 deliberate
+  defects for negative tests. It is never in the app's Docker image.
 - Tests against the mock platform, with good launches and launches carrying each defect.
 
-Exit: a launch from the mock platform, including one inside a frame, reaches the deployed
+Exit: a launch from the mock platform, in a tab of its own, reaches the deployed
 server and signs the user in. The security reviewer has run.
 
 ### Epic 5: Rules and test cases
@@ -291,8 +291,10 @@ Depends on Epics 5, 6 and 7. Size S.
 - The trial from the mock platform, then the release gate's whole-system review by the
   architect (WORKFLOW.md, "Epic plans"), its findings filed as issues.
 
-Exit: all four Release 0 exit criteria shown on the deployed server, including a second
-launch that opens the work saved by the first.
+Exit: the first Release 0 exit criterion is shown by the case tests in CI. The trial
+shows the other three on the deployed server, including a second launch that opens the
+work saved by the first, and builds a balancing finding by hand. A launch inside a frame
+shows the refusal sentence.
 
 ### What Release 0 leaves thin on purpose
 
