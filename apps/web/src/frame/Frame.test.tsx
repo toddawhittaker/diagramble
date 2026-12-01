@@ -154,6 +154,32 @@ for (const { width } of SIZES) {
   }
 }
 
+// The separator's 24-pixel target lies wholly in the panel, so it never covers the main
+// area or its scrollbar.
+for (const { width } of SIZES) {
+  test(`at ${width} by 800 the separator's target does not reach into the main area`, async () => {
+    await page.viewport(width, 800);
+    localStorage.removeItem("diagramble.findings-panel");
+    open(`/diagrams/${top()}`, true);
+    const target = page.getByRole("separator", { name: "Findings size" }).element().getBoundingClientRect();
+    const main = page.getByRole("main").element().getBoundingClientRect();
+    const overlaps = target.left < main.right && main.left < target.right && target.top < main.bottom && main.top < target.bottom;
+    expect(overlaps).toBe(false);
+    // Nor does it cover the heading's chevron and words, or the start of a finding's text.
+    const toggle = page.getByRole("button", { name: /^Findings \d+$/ }).element();
+    const clear = (r: DOMRect) => (width === 1280 ? r.left >= target.right : r.top >= target.bottom);
+    const words = document.createRange();
+    words.selectNodeContents(toggle);
+    expect(clear(words.getBoundingClientRect())).toBe(true);
+    const finding = document.querySelector(".finding-tags, .findings-none");
+    if (width === 1280 && finding) {
+      const text = document.createRange();
+      text.selectNodeContents(finding);
+      expect(text.getBoundingClientRect().left).toBeGreaterThanOrEqual(target.right);
+    }
+  });
+}
+
 test("the findings fold to a strip beside the main area, which widens to take the room", async () => {
   await page.viewport(1280, 800);
   localStorage.removeItem("diagramble.findings-panel");

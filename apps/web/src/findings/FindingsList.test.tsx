@@ -268,7 +268,7 @@ test("under the main area a click on the edge switches the height", async () => 
   await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height));
 });
 
-test("the edge is a 24-pixel target whose line sits in its middle", async () => {
+test("the edge is a 24-pixel target inside the panel, its line on the panel's edge", async () => {
   for (const [width, beside] of [[1280, true], [768, false]] as const) {
     await page.viewport(width, 800);
     act(() => root.render(<FindingsList />));
@@ -276,7 +276,9 @@ test("the edge is a 24-pixel target whose line sits in its middle", async () => 
     const line = getComputedStyle(edge().element(), "::after");
     expect(beside ? target.width : target.height).toBe(24);
     expect(beside ? line.width : line.height).toBe("3px");
-    expect(beside ? line.left : line.top).toBe("10.5px");
+    expect(beside ? line.left : line.top).toBe("0px");
+    const panel = list()!.getBoundingClientRect();
+    expect(beside ? target.left : target.top).toBe(beside ? panel.left : panel.top);
   }
 });
 

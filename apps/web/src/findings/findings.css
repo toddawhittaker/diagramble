@@ -33,6 +33,15 @@
   cursor: pointer;
 }
 
+/* Open, the heading's chevron and words start clear of the separator's 24-pixel target. */
+.findings[data-place="beside"]:not([data-folded]) .findings-toggle {
+  padding-inline-start: 28px;
+}
+
+.findings[data-place="under"]:not([data-folded]) .findings-toggle {
+  padding-block-start: 28px;
+}
+
 .findings-toggle[data-hovered] {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
@@ -100,14 +109,20 @@
   overflow-y: auto;
 }
 
+/* Beside the main area, a finding's text starts clear of the separator's target. */
+.findings[data-place="beside"] :is(.finding, .findings-none) {
+  padding-inline-start: 28px;
+}
+
 .findings-body:focus-visible {
   outline: 2px solid var(--select);
   outline-offset: -2px;
 }
 
-/* The separator straddles the panel's inner edge: a 24-pixel target (WCAG 2.5.8) with its
-   3-pixel line in the middle, on the edge itself. The line shows on hover, and in the
-   selection colour while the separator has the focus. */
+/* The separator is a 24-pixel target (WCAG 2.5.8) lying wholly inside the panel's inner
+   edge, so it never covers the main area or its scrollbar. Its 3-pixel line sits on the
+   edge itself; it shows on hover, and in the selection colour while the separator has the
+   focus. */
 .findings-resize {
   position: absolute;
   z-index: 1;
@@ -121,27 +136,27 @@
 
 .findings[data-place="beside"] .findings-resize {
   inset-block: 0;
-  inset-inline-start: -12px;
+  inset-inline-start: 0;
   inline-size: 24px;
   cursor: col-resize;
 }
 
 .findings[data-place="beside"] .findings-resize::after {
   inset-block: 0;
-  inset-inline-start: 10.5px;
+  inset-inline-start: 0;
   inline-size: 3px;
 }
 
 .findings[data-place="under"] .findings-resize {
   inset-inline: 0;
-  inset-block-start: -12px;
+  inset-block-start: 0;
   block-size: 24px;
   cursor: row-resize;
 }
 
 .findings[data-place="under"] .findings-resize::after {
   inset-inline: 0;
-  inset-block-start: 10.5px;
+  inset-block-start: 0;
   block-size: 3px;
 }
 
