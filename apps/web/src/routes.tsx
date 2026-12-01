@@ -1,5 +1,6 @@
-// The routes. `/` redirects to the top diagram's canvas and keeps the query string, because
-// the Canvas launch arrives at `/?course=<id>` (docs/SPEC.md section 1, "Canvas launch").
+// The routes. `/` redirects to the top diagram's canvas and keeps the query string. The
+// paths are relative to the router's basename, `/courses/<id>` for a Canvas launch and
+// empty for a password account's own project (launch/boot.ts, docs/SPEC.md section 3.9).
 import { replace, type RouteObject } from "react-router";
 import { CanvasScreen } from "./canvas/index.tsx";
 import { Frame } from "./frame/index.tsx";
