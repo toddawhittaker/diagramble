@@ -47,13 +47,12 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
  * What a reply carries unless it sets its own: scripts only from the app's own origin, no
- * plug-ins, and framing only by the Canvas hosts when the launch is set up, else none
- * (SPEC.md section 1, "Host names" and "Canvas launch"). No X-Frame-Options, which
- * cannot list sites.
+ * plug-ins, and no framing, because Diagramble opens in a tab of its own (SPEC.md section 1,
+ * "Host names" and "Canvas launch"). Only the framed-launch page, which sets its own
+ * policy, may be framed. No X-Frame-Options, which the policy already covers.
  */
-export function defaultPolicy(settings: Pick<Settings, "lti">): string {
-  const ancestors = settings.lti ? settings.lti.frameOrigins.join(" ") : "'none'";
-  return `script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors ${ancestors}`;
+export function defaultPolicy(): string {
+  return "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 }
 
 /** The routed URL, never the raw one, so a query string or path trick cannot match. */
@@ -95,7 +94,7 @@ export function installGuard(
   const cookie = cookieName(settings);
   // Over https, browsers are told to use nothing else for a year (SPEC.md section 1, "Host names").
   const https = settings.appOrigin.startsWith("https:");
-  const policy = defaultPolicy(settings);
+  const policy = defaultPolicy();
   app.decorateRequest("signedIn", null);
 
   app.addHook("onRequest", async (request, reply) => {

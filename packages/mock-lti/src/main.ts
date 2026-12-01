@@ -64,7 +64,7 @@ export function settingsLines(options: Options): string[] {
     `LTI_DEPLOYMENT_ID=${DEPLOYMENT_ID}`,
     `LTI_AUTH_URL=${options.publicUrl}/authorize`,
     `LTI_KEYS_URL=${options.keysUrl}`,
-    `LTI_FRAME_ORIGINS=${new URL(options.publicUrl).origin}`,
+    `LTI_LAUNCH_ORIGINS=${new URL(options.publicUrl).origin}`,
     "LTI_TOOL_KEY=<make a key with: openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048, and paste its PEM>",
   ];
 }

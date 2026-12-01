@@ -5,12 +5,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
 import type { Kysely } from "kysely";
-import { clearingOptions, cookieName, cookieOptions, endSession, launchCookieOptions, startSession } from "../accounts/sessions.ts";
+import { clearingOptions, cookieName, cookieOptions, endSession, startSession } from "../accounts/sessions.ts";
 import { createLtiAccount, findLtiMethod } from "../accounts/store.ts";
 import type { Database } from "../db/schema.ts";
 import type { Settings } from "../settings.ts";
-import { isNavigation, type LtiLoginParams, startLogin } from "./login.ts";
-import { refusalPolicy, renderRefusalPage } from "./pages.ts";
+import { isFramed, isNavigation, type LtiLoginParams, startLogin } from "./login.ts";
+import { FRAMED_POLICY, REFUSAL_POLICY, renderFramedPage, renderRefusalPage } from "./pages.ts";
 import type { LtiSettings } from "./settings.ts";
 import { checkLaunchState, stateCookieName, stateCookieOptions } from "./state.ts";
 import { consumeLoginState, saveLoginState, upsertCourse, upsertMembership } from "./store.ts";
@@ -45,25 +45,35 @@ export function ltiRoutes(
   },
 ): void {
   const sessionCookie = cookieName(settings);
-  // The launch comes from the platform's sign-in page or from a page that frames the
-  // app, never from the app itself (SPEC.md section 1, "Canvas launch").
-  const launchOrigins = new Set([new URL(lti.authUrl).origin, ...lti.frameOrigins]);
+  // The launch is posted from the platform's sign-in page or from the hosts in
+  // `launchOrigins`, never from the app itself (SPEC.md section 1, "Canvas launch").
+  const launchOrigins = new Set([new URL(lti.authUrl).origin, ...lti.launchOrigins]);
   launchOrigins.delete(settings.appOrigin);
   const stateCookie = stateCookieName(settings);
   const clearStateLine = app.serializeCookie(stateCookie, "", clearingOptions(stateCookieOptions()));
-  const clearPasswordSessionLine = app.serializeCookie(sessionCookie, "", clearingOptions(cookieOptions(settings)));
 
   /** The refusal page, with the reason in the log line only. */
   function refuse(request: FastifyRequest, reply: FastifyReply, status: number, reason: string): FastifyReply {
     request.log.warn({ reason, statusCode: status }, "Canvas launch refused");
     return reply
       .code(status)
-      .header("content-security-policy", refusalPolicy(lti.frameOrigins))
+      .header("content-security-policy", REFUSAL_POLICY)
       .type("text/html; charset=utf-8")
       .send(renderRefusalPage());
   }
 
+  /** The page for a launch inside a frame: no state, no cookie, and the one page that may be framed. */
+  function refuseFramed(request: FastifyRequest, reply: FastifyReply): FastifyReply {
+    request.log.warn({ reason: "framed", statusCode: 400 }, "Canvas launch refused");
+    return reply
+      .code(400)
+      .header("content-security-policy", FRAMED_POLICY)
+      .type("text/html; charset=utf-8")
+      .send(renderFramedPage());
+  }
+
   async function login(request: FastifyRequest, reply: FastifyReply, params: unknown): Promise<FastifyReply> {
+    if (isFramed(request.headers)) return refuseFramed(request, reply);
     if (!isNavigation(request.headers)) return refuse(request, reply, 400, "not_navigation");
     const started = startLogin((params ?? {}) as LtiLoginParams, lti, settings.appOrigin);
     if (!started.ok) return refuse(request, reply, 400, started.reason);
@@ -126,15 +136,9 @@ export function ltiRoutes(
     const sent = request.cookies[sessionCookie];
     if (sent) await endSession(db, sent);
     const token = await startSession(db, method, new Date(now()));
-    // A password session of the same name, SameSite=Lax and unpartitioned, may still be
-    // in the browser; it would be sent first and win, so the launch clears it. The
-    // plug-in keeps one cookie per name, so the lines are written here.
+    // The plug-in keeps one cookie per name, so the two lines are written here.
     return reply
-      .header("set-cookie", [
-        app.serializeCookie(sessionCookie, token, launchCookieOptions()),
-        clearPasswordSessionLine,
-        clearStateLine,
-      ])
+      .header("set-cookie", [app.serializeCookie(sessionCookie, token, cookieOptions(settings)), clearStateLine])
       .code(303)
       .header("location", `/?course=${encodeURIComponent(courseId)}`)
       .send();

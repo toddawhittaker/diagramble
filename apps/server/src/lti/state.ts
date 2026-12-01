@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { hashToken, hostPrefix, launchCookieOptions, type SessionCookieOptions } from "../accounts/sessions.ts";
+import { hashToken, hostPrefix, type SessionCookieOptions } from "../accounts/sessions.ts";
 import type { Settings } from "../settings.ts";
 import { LOGIN_STATE_SECONDS } from "./store.ts";
 
@@ -13,12 +13,13 @@ export function stateCookieName(settings: Pick<Settings, "appOrigin">): string {
 }
 
 /**
- * The platform's launch is a cross-site form post, often inside a frame, so the
- * cookie has a launch session's options (`SameSite=None`, `Partitioned`, Secure) and
- * lasts as long as the state.
+ * The platform's launch is a cross-site form post that opens Diagramble's tab, and a
+ * browser sends a SameSite=Lax cookie only on a GET, so the cookie is SameSite=None. It
+ * is always Secure, which SameSite=None requires (browsers treat localhost as secure),
+ * is not Partitioned because nothing frames the app, and lasts as long as the state.
  */
 export function stateCookieOptions(): SessionCookieOptions {
-  return { ...launchCookieOptions(), maxAge: LOGIN_STATE_SECONDS };
+  return { httpOnly: true, secure: true, path: "/", sameSite: "none", maxAge: LOGIN_STATE_SECONDS };
 }
 
 /**
