@@ -6,6 +6,7 @@ import { useDocument } from "../store/hooks.ts";
 import { ColourSwitch } from "./ColourSwitch.tsx";
 import { Navigator } from "./Navigator.tsx";
 import { PageHeader } from "./PageHeader.tsx";
+import { ProjectName } from "./ProjectName.tsx";
 import { diagramTitle, isDiagram } from "./tree.ts";
 import { diagramPathname, type DiagramView } from "./view.ts";
 import { Wordmark } from "./Wordmark.tsx";
@@ -15,7 +16,8 @@ export function Frame() {
   const doc = useDocument();
   const { diagramId } = useParams();
   const view: DiagramView = useMatch("/diagrams/:diagramId/outline") === null ? "canvas" : "outline";
-  const title = pageTitle(diagramId === undefined ? undefined : isDiagram(doc, diagramId) ? diagramTitle(doc, diagramId) : null, view);
+  const diagram = diagramId === undefined ? undefined : isDiagram(doc, diagramId) ? diagramTitle(doc, diagramId) : null;
+  const title = pageTitle(diagram, view, doc.settings.name);
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -25,7 +27,7 @@ export function Frame() {
         <Link className="topbar-product" to="/">
           <Wordmark />
         </Link>
-        <span className="topbar-project">{doc.settings.name}</span>
+        <ProjectName />
         <ColourSwitch />
       </header>
       <Navigator current={diagramId} view={view} />
@@ -47,11 +49,13 @@ export function Frame() {
   );
 }
 
-/** The window's title (WCAG 2.4.2): the diagram and the view, then the product. */
-function pageTitle(diagram: string | null | undefined, view: DiagramView): string {
-  if (diagram === undefined) return "Diagramble";
-  if (diagram === null) return "Diagram not found · Diagramble";
-  return `${diagram} · ${view === "outline" ? "Outline" : "Canvas"} · Diagramble`;
+/**
+ * The window's title (WCAG 2.4.2): the diagram and the view, then the project when it has
+ * a name, then the product, so windows on two projects tell apart.
+ */
+function pageTitle(diagram: string | null | undefined, view: DiagramView, project: string): string {
+  const page = diagram === undefined ? [] : diagram === null ? ["Diagram not found"] : [diagram, view === "outline" ? "Outline" : "Canvas"];
+  return [...page, ...(project === "" ? [] : [project]), "Diagramble"].join(" · ");
 }
 
 function MissingDiagram() {

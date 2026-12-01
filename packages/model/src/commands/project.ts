@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { Id } from "../id.ts";
 import { isEmpty } from "../invariants.ts";
-import type { CommandDefinition } from "../registry.ts";
+import type { AnyCommandDefinition, CommandDefinition } from "../registry.ts";
 
 const CreateProjectArgs = z.strictObject({
   name: z.string().meta({ description: "The project's name, also the name of process 0." }),
@@ -41,4 +41,25 @@ const createProject: CommandDefinition<CreateProjectArgs> = {
   },
 };
 
-export const projectCommands: CommandDefinition<CreateProjectArgs>[] = [createProject];
+const RenameProjectArgs = z.strictObject({
+  name: z.string().meta({ description: "The project's new name. It is trimmed and must not be empty." }),
+});
+type RenameProjectArgs = z.infer<typeof RenameProjectArgs>;
+
+// Like `rename`, it accepts the name the project already has. It changes only the project's
+// name (SPEC.md section 3.7), not the name of process 0.
+const renameProject: CommandDefinition<RenameProjectArgs> = {
+  name: "renameProject",
+  kind: "command",
+  sentence: "Change the name of the project.",
+  args: RenameProjectArgs,
+  newIds: () => [],
+  run(doc, args) {
+    const name = args.name.trim();
+    if (name === "") return { ok: false, message: "A project needs a name that is not empty." };
+    doc.settings.name = name;
+    return { ok: true, doc };
+  },
+};
+
+export const projectCommands: AnyCommandDefinition[] = [createProject, renameProject];

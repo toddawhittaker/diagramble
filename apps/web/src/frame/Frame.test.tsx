@@ -183,15 +183,30 @@ test("an unknown diagram says so and links to the top diagram", async () => {
   await expect.element(page.getByRole("navigation", { name: "Diagrams" })).toBeInTheDocument();
 });
 
-// WCAG 2.4.2: the window's title names the diagram and the view.
-test("the window's title names the diagram, the view and the product", async () => {
+// WCAG 2.4.2: the window's title names the diagram, the view and the project.
+test("the window's title names the diagram, the view, the project and the product", async () => {
   const { level0 } = twoLevels();
   const router = open(`/diagrams/${level0}/outline`);
-  await expect.poll(() => document.title).toBe("Level 0 · Outline · Diagramble");
+  await expect.poll(() => document.title).toBe("Level 0 · Outline · Untitled project · Diagramble");
   await act(() => router.navigate(`/diagrams/${level0}`));
-  await expect.poll(() => document.title).toBe("Level 0 · Canvas · Diagramble");
+  await expect.poll(() => document.title).toBe("Level 0 · Canvas · Untitled project · Diagramble");
+  act(() => void dispatch({ type: "renameProject", args: { name: "Library loans" } }));
+  await expect.poll(() => document.title).toBe("Level 0 · Canvas · Library loans · Diagramble");
   await act(() => router.navigate("/diagrams/nosuchdiagram"));
-  await expect.poll(() => document.title).toBe("Diagram not found · Diagramble");
+  await expect.poll(() => document.title).toBe("Diagram not found · Library loans · Diagramble");
+});
+
+test("a project with no name leaves it out of the window's title", async () => {
+  const { level0 } = twoLevels();
+  const settings = store.getSession().doc.settings;
+  const before = settings.name;
+  settings.name = "";
+  try {
+    open(`/diagrams/${level0}/outline`);
+    await expect.poll(() => document.title).toBe("Level 0 · Outline · Diagramble");
+  } finally {
+    settings.name = before;
+  }
 });
 
 // WCAG 2.4.3: after Expand or Open diagram the focus starts at the new page's heading.
@@ -224,7 +239,8 @@ test("Tab into the colour switch lands on the checked mode", async () => {
   open(`/diagrams/${top()}`);
   const dark = page.getByRole("radio", { name: "Dark" });
   await expect.element(dark).toBeChecked();
-  (page.getByRole("link", { name: "Diagramble" }).element() as HTMLElement).focus();
+  // The pencil comes just before the colour switch in the top bar.
+  (page.getByRole("button", { name: "Rename project" }).element() as HTMLElement).focus();
   await userEvent.keyboard("{Tab}");
   await expect.element(dark).toHaveFocus();
   await userEvent.keyboard("{ArrowLeft}");

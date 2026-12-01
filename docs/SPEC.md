@@ -72,8 +72,9 @@ In scope:
 3. The three test cases in section 6, passing as automated tests.
 4. A minimal canvas that shows one model on a context diagram and its child diagrams. It also
    edits: a tool strip (Select, Move, Process, Data store, External entity, Data flow and Control
-   flow) adds symbols by click and connects them by drag, and a Tidy button lays the diagram out
-   (section 3.5).
+   flow, each with a drawing beside its name) adds symbols by click and connects them by drag, a
+   symbol's connection dots and the menus of a right-click, a held press, the Menu key or Shift+F10
+   do the same without the strip, and a Tidy button lays the diagram out (section 3.5).
 5. A minimal outline view in which a keyboard-only user can build a context diagram. It is the
    keyboard path for everything the canvas does by dragging.
 6. A launch from a mock LTI 1.3 platform, including one inside a frame, that signs the
@@ -253,6 +254,34 @@ Where the screens draw and place things, none of which is stored in the model:
   one `moveOccurrence` is sent when the keys have been quiet for 500 milliseconds, or on
   blur. A drag sends one on drag end. The Move tool is the single-pointer alternative to
   dragging (WCAG 2.5.7): click a symbol, then click its new centre.
+- **Tool strip.** Each tool and the Tidy button shows a small drawing beside its label: the
+  three symbol tools a miniature of their Gane and Sarson symbol, the others a plain glyph.
+  The drawings are hidden from assistive technology, so a button's name is its label.
+- **Connection dots.** With any tool but Move, a symbol that is hovered, selected or focused
+  shows four dots, one outside each edge. Dragging from a dot to another symbol, or clicking
+  the dot and then the other symbol, opens the dialog that adds a data flow between them (the
+  click path is the single-pointer alternative to dragging, WCAG 2.5.7). A keyboard user
+  presses the first dot, which is the one in the Tab order, then focuses the other symbol and
+  presses Enter. The status line says what is waiting. Escape, a click on the empty canvas,
+  pressing the same dot again, or choosing a tool cancels it; a drag from another symbol's
+  dot replaces it. A flow cannot start and end
+  on the same symbol this way. Dragging a symbol's body still moves it.
+- **Menus.** A right-click, a touch held still for half a second, or the Menu key or Shift+F10
+  on a focused symbol or on the focused canvas opens a menu, and opening one cancels a waiting
+  data flow. The canvas menu adds a process, data store or external entity where the menu
+  opened (at the centre of the view when a key opened it) through the tool strip's own name
+  dialog, and runs Tidy. The symbol menu offers: draw a data flow from the symbol; add a
+  control flow (processes only); rename; expand a process, or open its child diagram; move,
+  which starts the Move tool with this symbol picked up; and remove this symbol from the
+  diagram. An item the model refuses here, such as adding a process on the context diagram,
+  stays in the menu, is named "not available" and gives the model's reason; choosing it puts
+  the reason in the status line. Escape or Tab closes a menu and returns the focus to the
+  symbol or canvas it opened on. The browser's own menu is replaced only where a canvas menu
+  opens.
+- **Removing from the canvas.** Remove on the canvas takes away only the symbol chosen. For
+  an external entity or data store that is shown more than once on the diagram, the other
+  copies and the element stay. Remove in the outline takes away every copy on the diagram,
+  with the same sentence either way. Removing a process is `deleteElement` and asks first.
 
 The model also checks that the views agree with the elements: every occurrence shows a
 process, external entity or data store on an existing diagram, a route is on its flow's
@@ -329,8 +358,12 @@ deletes its log and snapshots.
 ### 3.7 Project settings
 
 A project has its `name` and three settings. The name is the one the export file of
-section 3.9 is named after, and `createProject` sets it. The three settings exist so that
-a textbook exercise can be done as it is set.
+section 3.9 is named after. `createProject` sets it and `renameProject` changes it: the
+name is trimmed and never empty, and renaming the project leaves process 0's name alone.
+The top bar shows the name with a pencil button that opens a field to change it; an empty
+name shows as "Untitled project". The window's title ends with the project's name, then
+"Diagramble", when the name is not empty. The three settings exist so that a textbook
+exercise can be done as it is set.
 
 | Setting | Values | Notes |
 | --- | --- | --- |
@@ -637,6 +670,7 @@ and later as tool definitions for an AI model (section 7).
 | `expandProcess` | Creates the child diagram for a process. Refused if the process already has one. For each data flow touching the process on the parent, it creates a new flow on the child diagram carrying the same data, left unattached to any child process. If the other end is an external entity or data store, that element is placed on the child diagram. If the other end is another process, it becomes an off-diagram end. Control flows are not carried down, and neither is a flow whose other end is unattached or a flow from the process to itself. The command carries the identifiers of the child diagram and of each new flow, route and occurrence, and is refused unless they cover exactly the flows it carries and the elements it places |
 | `carryDown` | For a process that already has a child diagram, brings down the flows that were added to the parent afterwards. A flow touching the process on the parent is brought down when no flow that crosses the edge of the child diagram in the same direction carries the same data definition. Each new flow is made as `expandProcess` makes it, with its inner end unattached. Flows whose data already arrives in parts are left alone, because they balance through the dictionary |
 | `setTopDiagram`, `setShowFindings`, `setCaseText` | Change the project settings of section 3.7 |
+| `renameProject` | Sets the project's name (section 3.7). The name is trimmed. Refused when it is empty. It does not change the name of process 0 |
 | `moveOccurrence`, `setRoute` | Change an occurrence's position and size, or a route's bend points. They change the views only |
 | `removeOccurrence` | Removes one occurrence, and the flows attached to it on that diagram. Refused for a process's occurrence, because a process is shown on exactly one diagram |
 | `deleteElement` | Deletes an element everywhere, with its occurrences and the flows that touch it. Deleting a process deletes its whole branch: its child diagram and everything on it and below. Elements shown only there stay as unplaced. A data flow diagram is refused while it shows a process; deleting the process it decomposes is the way to remove it. A data definition that is still carried or used as a component is refused unless `cascade` is set, which deletes the flows that carry it and takes it out of every component list. The context diagram and process 0 are never deleted |
