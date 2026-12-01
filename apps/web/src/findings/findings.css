@@ -1,0 +1,167 @@
+/* The findings list (docs/SPEC.md section 5.1) in the Drafting Paper style
+   (docs/mockups/STYLES.md, "Chosen"): side paper, rows ruled by hairlines, square corners,
+   and colour only on the severity marks, each with its shape and its word. */
+
+.findings {
+  container: findings / inline-size;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-inline-size: 0;
+  overflow-y: auto;
+  background: var(--side-paper);
+}
+
+.findings-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px 10px;
+  border-block-end: 1px solid var(--hairline);
+  font-size: 1.125rem;
+}
+
+/* A number standing on its own sits in a count chip (STYLES.md, "Chips"). */
+.findings-count {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding-inline: 8px;
+  border-radius: 11px;
+  background: var(--count-tint);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.findings-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  color: var(--muted);
+}
+
+.findings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 20px;
+  border-block-end: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+}
+
+.finding p {
+  margin: 0;
+}
+
+.finding-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A mark with a word sits in a chip of its own tint; the word stays in ink. */
+.finding-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  block-size: 22px;
+  padding: 0 8px 0 5px;
+  border-radius: 11px;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.finding-severity-error {
+  background: var(--error-tint);
+}
+
+.finding-severity-warning {
+  background: var(--warning-tint);
+}
+
+.finding-glyph {
+  flex: none;
+}
+
+.finding-rule {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.finding-message {
+  font-weight: 600;
+}
+
+.finding-detail {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.finding-detail dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.finding-detail dd {
+  margin: 0;
+}
+
+.finding-detail dd + dt {
+  margin-block-start: 6px;
+}
+
+/* With room, each label sits to the left of its text, like a ruled form. */
+@container findings (inline-size >= 520px) {
+  .finding-detail {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+
+  .finding-detail dd + dt {
+    margin-block-start: 0;
+  }
+
+  .finding-detail dt {
+    padding-block-start: 2px;
+  }
+}
+
+/* High-contrast mode drops the tints, so the chips keep an outline and the marks the text colour. */
+@media (forced-colors: active) {
+  .finding-severity,
+  .findings-count {
+    outline: 1px solid CanvasText;
+  }
+
+  .finding-glyph-error > circle:first-child,
+  .finding-glyph-warning > path {
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+
+  .finding-glyph-error > :not(:first-child),
+  .finding-glyph-warning > :not(:first-child) {
+    fill: Canvas;
+  }
+
+  .finding-glyph-ok > path {
+    stroke: CanvasText;
+  }
+}
