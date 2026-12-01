@@ -80,6 +80,7 @@ describe("a good launch", () => {
         subject: person.sub,
         loginId: person.loginId,
         email: person.email,
+        displayName: `${person.givenName} ${person.familyName}`,
         context: { id: course.id, title: course.title },
         role: person.role === "Learner" ? "student" : "instructor",
       },
@@ -121,6 +122,41 @@ describe("a good launch", () => {
     expect(withLabel).toMatchObject({ ok: true, launch: { context: { id: course.id, title: "IS 301" } } });
     const bare = await validateLaunch(await tokenWith({ [`${LTI_CLAIM}context`]: { id: course.id } }), input);
     expect(bare).toMatchObject({ ok: true, launch: { context: { id: course.id, title: "" } } });
+  });
+
+  async function nameOf(changes: Record<string, unknown>): Promise<string | null> {
+    const result = await validateLaunch(await tokenWith(changes), input);
+    if (!result.ok) throw new Error("the launch was refused");
+    return result.launch.displayName;
+  }
+
+  describe("the display name", () => {
+    test("is the name claim, trimmed", async () => {
+      expect(await nameOf({ name: "  Sam Q. Student  ", given_name: "Other", family_name: "Person" })).toBe("Sam Q. Student");
+    });
+
+    test("falls back to the given and family names, joined by one space", async () => {
+      expect(await nameOf({ name: undefined, given_name: " Sam ", family_name: " Student " })).toBe("Sam Student");
+      expect(await nameOf({ name: "   ", given_name: "Sam", family_name: "Student" })).toBe("Sam Student");
+      expect(await nameOf({ name: "", given_name: "Sam", family_name: undefined })).toBe("Sam");
+      expect(await nameOf({ name: undefined, given_name: "", family_name: "Student" })).toBe("Student");
+    });
+
+    test("is null when no claim holds a name", async () => {
+      expect(await nameOf({ name: undefined, given_name: undefined, family_name: undefined })).toBeNull();
+      expect(await nameOf({ name: "  ", given_name: "", family_name: " " })).toBeNull();
+    });
+
+    test("ignores a claim that is not a string", async () => {
+      expect(await nameOf({ name: 42, given_name: ["Sam"], family_name: { x: 1 } })).toBeNull();
+      expect(await nameOf({ name: { first: "Sam" }, given_name: "Sam", family_name: "Student" })).toBe("Sam Student");
+    });
+
+    test("is cut to 200 characters, counting a character outside the basic plane once", async () => {
+      expect(await nameOf({ name: "a".repeat(201) })).toBe("a".repeat(200));
+      expect(await nameOf({ name: "\u{1F600}".repeat(201) })).toBe("\u{1F600}".repeat(200));
+      expect(await nameOf({ name: "a".repeat(200) })).toBe("a".repeat(200));
+    });
   });
 
   test("reads a missing custom claim, a non-string login ID and an empty email as null", async () => {

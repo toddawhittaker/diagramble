@@ -9,6 +9,8 @@ type TimestampDefault = ColumnType<Date, Date | string | undefined, Date | strin
 export interface AccountsTable {
   id: Generated<string>;
   login: string;
+  /** Empty for a password account; a launch sets it from the platform's name claims (SPEC.md section 1, "Canvas launch"). */
+  display_name: ColumnType<string, string | undefined, string>;
   disabled_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   created_at: TimestampDefault;
 }

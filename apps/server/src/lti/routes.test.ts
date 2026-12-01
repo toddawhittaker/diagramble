@@ -27,6 +27,8 @@ import { AUTH_URL, LAUNCH_ORIGINS, makeLtiSettings, makePlatform, PLATFORM, post
 const STATE_COOKIE = stateCookieName({ appOrigin: HTTPS_ORIGIN });
 const ivy = PEOPLE.find((p) => p.key === "ivy")!;
 const sam = PEOPLE.find((p) => p.key === "sam")!;
+const lee = PEOPLE.find((p) => p.key === "lee")!;
+const una = PEOPLE.find((p) => p.key === "una")!;
 const course = COURSES[0]!;
 
 let testDb: TestDb;
@@ -200,6 +202,36 @@ describe("a good launch", () => {
     const second = await findLtiMethod(testDb.db, PLATFORM, ivy.sub);
     expect(second).toEqual(first);
     expect((await membership(first!.accountId))[0]!.role).toBe("instructor");
+  });
+
+  describe("the display name", () => {
+    async function storedName(person: typeof sam): Promise<string> {
+      const method = await findLtiMethod(testDb.db, PLATFORM, person.sub);
+      const row = await testDb.db
+        .selectFrom("accounts")
+        .select("display_name")
+        .where("id", "=", method!.accountId)
+        .executeTakeFirstOrThrow();
+      return row.display_name;
+    }
+
+    test("is stored on the first launch and follows a change in Canvas on the next", async () => {
+      await launch({ person: lee });
+      expect(await storedName(lee)).toBe(`${lee.givenName} ${lee.familyName}`);
+      await launch({ person: { ...lee, givenName: "Leigh", familyName: "Renamed" } });
+      expect(await storedName(lee)).toBe("Leigh Renamed");
+    });
+
+    test("is kept when a later launch carries no name", async () => {
+      await launch({ person: lee });
+      await launch({ person: { ...lee, givenName: "", familyName: "" } });
+      expect(await storedName(lee)).toBe(`${lee.givenName} ${lee.familyName}`);
+    });
+
+    test("stays empty when the first launch carries no name", async () => {
+      await launch({ person: { ...una, givenName: "", familyName: "" } });
+      expect(await storedName(una)).toBe("");
+    });
   });
 
   // A real browser sends no Lax session cookie on the platform's cross-site POST, so a
