@@ -2,10 +2,10 @@
 // section 2 items 4 and 5; VISION.md section 5, "Accessibility and keyboard modeling").
 // Nothing here clicks or uses the mouse: focus comes from Tab and everything else is a key.
 import { expect, test } from "@playwright/test";
-import { addFlow, addItem, focusItems, openCanvas, openOutline, renameFocusedRow } from "./outline.ts";
+import { addFlow, addItem, focusItems, openCanvas, openOutline, renameFocusedRow, openNewProject } from "./outline.ts";
 
 test("a keyboard-only student builds a context diagram in the outline", async ({ page }) => {
-  await page.goto("/");
+  await openNewProject(page);
   await expect(page.getByRole("heading", { level: 1, name: "Context diagram" })).toBeVisible();
   await openOutline(page);
 
