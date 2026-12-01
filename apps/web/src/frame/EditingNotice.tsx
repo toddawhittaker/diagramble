@@ -37,6 +37,7 @@ export function EditingNotice() {
 function ReadOnlyNotice() {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ text: string; count: number }>({ text: "", count: 0 });
@@ -47,12 +48,20 @@ function ReadOnlyNotice() {
     cancel.current?.focus();
   }
 
+  // The button keeps the focus while the takeover is on its way (WCAG 2.4.3). Once the tab
+  // may edit, the notice goes, so the focus moves to the page's heading; after a failure it
+  // goes back to the button, beside the sentence that says why.
   async function confirm() {
     dialog.current?.close();
     setBusy(true);
     const outcome = await takeOver();
     setBusy(false);
-    if (outcome !== "ok") setFailure((before) => ({ text: FAILED[outcome], count: before.count + 1 }));
+    if (outcome === "ok") {
+      document.querySelector<HTMLElement>("h1")?.focus();
+      return;
+    }
+    setFailure((before) => ({ text: FAILED[outcome], count: before.count + 1 }));
+    button.current?.focus();
   }
 
   return (
@@ -61,7 +70,7 @@ function ReadOnlyNotice() {
         <strong>This project is open in another tab.</strong> Only that tab can make changes, and what you see
         here may be out of date.
       </p>
-      <Button className="btn" isDisabled={busy} onPress={ask}>
+      <Button ref={button} className="btn" isPending={busy} onPress={ask}>
         {busy ? "Taking over…" : "Take over editing"}
       </Button>
       {failure.text !== "" && (

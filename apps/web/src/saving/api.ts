@@ -48,8 +48,11 @@ export type SaveApi = {
   save(projectId: string, body: SaveBody): Promise<SaveResult>;
   heartbeat(projectId: string, editSessionId: string): Promise<HeartbeatResult>;
   takeOver(projectId: string, editSessionId: string): Promise<TakeOverResult>;
-  /** Sent as the page goes away, so nobody waits on the answer. */
-  release(projectId: string, editSessionId: string): void;
+  /**
+   * Gives up the lease. It is sent with keepalive, so it still goes as the page goes away;
+   * it resolves once answered or failed, for a caller that must wait for it.
+   */
+  release(projectId: string, editSessionId: string): Promise<void>;
 };
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -135,14 +138,17 @@ export function createSaveApi(fetchFn: typeof fetch): SaveApi {
     },
 
     release(projectId, editSessionId) {
-      fetchFn(projectPath(projectId, "editing"), {
+      return fetchFn(projectPath(projectId, "editing"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ editSessionId, action: "release" }),
         keepalive: true,
-      }).catch(() => {
-        // The lease lapses on its own within a minute (SPEC.md section 3.9).
-      });
+      }).then(
+        () => undefined,
+        () => {
+          // The lease lapses on its own within a minute (SPEC.md section 3.9).
+        },
+      );
     },
   };
 }

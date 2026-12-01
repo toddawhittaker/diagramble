@@ -111,9 +111,13 @@ describe("editing", () => {
 
   test("release is sent with keepalive and swallows a network error", async () => {
     const { fetch, calls } = fakeFetch(() => Promise.reject(new TypeError("gone")));
-    createSaveApi(fetch).release("p", "s1");
-    await Promise.resolve();
+    await expect(createSaveApi(fetch).release("p", "s1")).resolves.toBeUndefined();
     expect(calls[0]?.init.keepalive).toBe(true);
     expect(JSON.parse(calls[0]?.init.body as string)).toEqual({ editSessionId: "s1", action: "release" });
+  });
+
+  test("release resolves once the server has answered", async () => {
+    const { fetch } = replying(204, {});
+    await expect(createSaveApi(fetch).release("p", "s1")).resolves.toBeUndefined();
   });
 });

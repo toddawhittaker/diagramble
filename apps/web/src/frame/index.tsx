@@ -54,9 +54,7 @@ export function Frame() {
           <MissingDiagram />
         )}
       </main>
-      <aside className="frame-findings">
-        <FindingsList />
-      </aside>
+      <FindingsList />
     </div>
   );
 }
@@ -75,7 +73,7 @@ function MissingDiagram() {
   const top = doc.settings.topDiagramId;
   return (
     <div className="missing">
-      <h1 className="page-title">This diagram does not exist</h1>
+      <h1 className="page-title" tabIndex={-1}>This diagram does not exist</h1>
       <p>Its process may have been deleted, or the Expand that made it undone; Redo brings an undone Expand back.</p>
       {top !== null && (
         <p>

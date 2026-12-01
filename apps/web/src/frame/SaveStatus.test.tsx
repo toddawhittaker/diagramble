@@ -23,6 +23,7 @@ const COURSE = {
   statusSync: "a5830201-7a82-407b-81dc-e45366f7ee2a",
   statusGone: "d8cfb936-4e6e-4bc4-8f79-3dd556263050",
   statusLarge: "48493bee-52ba-405d-8604-468196369598",
+  statusUnopenedOut: "3f0c6a51-7b2e-4d8a-9c14-6e5b2a7d0f93",
 };
 
 let routes: FakeHandler;
@@ -93,6 +94,8 @@ test("a project that could not open offers Retry, which opens it", async () => {
   const launch = await fakeLaunch(`/courses/${COURSE.statusUnopened}/`, routes, "network");
   show();
   await expect.element(page.getByText(/^Not opened — offline\./)).toBeInTheDocument();
+  // Nothing opened, so nothing is said to be kept.
+  await expect.element(spoken()).toHaveTextContent("Not opened: offline. The project could not be reached.");
   launch.answer("routes");
   await userEvent.click(page.getByRole("button", { name: "Retry" }));
   await expect.element(page.getByText(/^Saved /)).toBeInTheDocument();
@@ -124,6 +127,17 @@ test("signed out, a password account is offered sign-in in a new tab and Retry",
   await expect.element(spoken()).toHaveTextContent("Not saved: signed out. Your changes are kept in this tab until you sign in again.");
 });
 
+test("a project that never opened because the student is signed out says it did not open", async () => {
+  const launch = await fakeLaunch(`/courses/${COURSE.statusUnopenedOut}/`, routes, { status: 401 });
+  show();
+  await expect.element(page.getByText(/^Not opened — signed out\. The project opens once you launch Diagramble again from Canvas, then choose Retry\./)).toBeInTheDocument();
+  expect(host.textContent).not.toMatch(/kept in this tab/);
+  await expect.element(spoken()).toHaveTextContent("Not opened: signed out. The project opens once you sign in again.");
+  launch.answer("routes");
+  await userEvent.click(page.getByRole("button", { name: "Retry" }));
+  await expect.element(page.getByText(/^Saved /)).toBeInTheDocument();
+});
+
 test("signed out, a Canvas account is told to launch Diagramble again from Canvas", async () => {
   const launch = await fakeLaunch(`/courses/${COURSE.statusCanvas}/`, routes);
   show();
@@ -140,7 +154,10 @@ test("changes dropped when another tab took over are counted", async () => {
   act(() => edit(launch, "Lost"));
   await expect.element(page.getByText("Read-only in this tab")).toBeInTheDocument();
   await expect.element(page.getByText("1 change made in this tab was not saved.")).toBeInTheDocument();
-  await expect.element(spoken()).toHaveTextContent("Read-only: this project is open in another tab.");
+  // WCAG 4.1.3: the lost change is said as well as shown.
+  await expect.element(spoken()).toHaveTextContent(
+    "Read-only: this project is open in another tab. 1 change made in this tab was not saved.",
+  );
 });
 
 test("out of step with the saved project says the change is not saved", async () => {
