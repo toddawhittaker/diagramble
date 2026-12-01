@@ -14,7 +14,7 @@ function fakeApi() {
     open: () => Promise.reject(new Error("not used")),
     heartbeat: () => Promise.reject(new Error("not used")),
     takeOver: () => Promise.reject(new Error("not used")),
-    release: () => undefined,
+    release: () => Promise.resolve(),
     save(_projectId, body) {
       return new Promise((resolve) => {
         // A copy, as the request body is sent as text.

@@ -36,6 +36,8 @@ export type Launch = Course & {
   retry(): Promise<void>;
   /** Gives up the lease and reloads the page, which opens the saved project. */
   reloadProject(): void;
+  /** Stops the heartbeat and gives up the lease if this tab holds it; resolves once the server has answered. */
+  releaseEditing(): Promise<void>;
 };
 
 const COURSE_PATH = /^\/courses\/([^/]+)(?:\/|$)/;
@@ -107,6 +109,7 @@ function notStarted(): Launch {
     takeOver: () => Promise.resolve("unexpected"),
     retry: () => Promise.resolve(),
     reloadProject: () => undefined,
+    releaseEditing: () => Promise.resolve(),
   };
 }
 
@@ -115,6 +118,11 @@ let active: Launch = notStarted();
 /** The launch the app started with; the hooks read it. */
 export function activeLaunch(): Launch {
   return active;
+}
+
+/** Back to no launch, as before the app started, for tests that start launches of their own. */
+export function resetActiveLaunch(): void {
+  active = notStarted();
 }
 
 /** Reads the course, opens the project and connects the store; the hooks then read this launch. */
@@ -174,6 +182,14 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
     if (opened === null && current.state === "offline") void openOnce();
   });
 
+  // The heartbeat stops at once; the lease is given up only while this tab holds it.
+  function releaseLease(): Promise<void> {
+    if (opened === null) return Promise.resolve();
+    const { queue, editing, projectId } = opened;
+    editing.dispose();
+    return queue.status().state === "readOnly" ? Promise.resolve() : api.release(projectId, queue.editSessionId());
+  }
+
   env.store.connect({
     refusal: () => refusalFor(current.state, opened !== null),
     enqueue: (command) => opened?.queue.enqueue(command),
@@ -199,15 +215,11 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
       else opened.queue.retry();
     },
     reloadProject() {
-      if (opened !== null) {
-        const { queue, editing, projectId } = opened;
-        const holdsLease = queue.status().state !== "readOnly";
-        editing.dispose();
-        queue.dispose();
-        if (holdsLease) api.release(projectId, queue.editSessionId());
-      }
+      void releaseLease();
+      opened?.queue.dispose();
       env.location.reload();
     },
+    releaseEditing: releaseLease,
   };
   active = launch;
   await openOnce();

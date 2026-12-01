@@ -29,29 +29,52 @@ const SPOKEN: Record<SaveState, string | null> = {
   tooLarge: "Not saved: the project has reached its size limit.",
 };
 
+// A project that never opened has no changes to keep, so these say what did not happen.
+const SPOKEN_UNOPENED: Partial<Record<SaveState, string>> = {
+  offline: "Not opened: offline. The project could not be reached.",
+  signedOut: "Not opened: signed out. The project opens once you sign in again.",
+};
+
 const BACK_TO_SAVED = "All changes saved.";
 
-type Spoken = { state: SaveState; text: string };
+/** "2 changes made in this tab were not saved." */
+function droppedSentence(n: number): string {
+  return `${changes(n)} made in this tab ${n === 1 ? "was" : "were"} not saved.`;
+}
 
-function nextSpoken(before: Spoken, state: SaveState): Spoken {
-  const text = SPOKEN[state];
-  if (text !== null) return { state, text };
+/** A launch that never opened the project has no saved time. */
+function opened(status: Status): boolean {
+  return status.savedAt !== "";
+}
+
+type Spoken = { state: SaveState; opened: boolean; dropped: number; text: string };
+
+function nextSpoken(before: Spoken, status: Status): Spoken {
+  const { state, dropped } = status;
+  const next = { state, opened: opened(status), dropped };
+  const said = (next.opened ? undefined : SPOKEN_UNOPENED[state]) ?? SPOKEN[state];
+  // Changes lost to another tab's takeover are said once, as their count goes up.
+  const lost = dropped > before.dropped ? droppedSentence(dropped) : null;
+  const text = [said, lost].filter((part) => part !== null).join(" ");
+  if (text !== "") return { ...next, text };
   // Back to saved after a problem says so once; saving in between keeps the last sentence.
-  if (state === "saved" && before.text !== "") return { state, text: BACK_TO_SAVED };
-  return { state, text: before.text };
+  if (state === "saved" && before.text !== "") return { ...next, text: BACK_TO_SAVED };
+  return { ...next, text: before.text };
 }
 
 export function SaveStatus() {
   const status = useSaveStatus();
-  // Derived during render from the state before, so only a change of state is announced.
-  const [spoken, setSpoken] = useState<Spoken>({ state: status.state, text: SPOKEN[status.state] ?? "" });
-  if (spoken.state !== status.state) setSpoken(nextSpoken(spoken, status.state));
+  // Derived during render from the status before, so only a change is announced.
+  const [spoken, setSpoken] = useState<Spoken>(() =>
+    nextSpoken({ state: status.state, opened: opened(status), dropped: 0, text: "" }, status),
+  );
+  if (spoken.state !== status.state || spoken.opened !== opened(status) || spoken.dropped !== status.dropped) {
+    setSpoken(nextSpoken(spoken, status));
+  }
   return (
     <div className="save-status">
       <Shown status={status} />
-      {status.dropped > 0 && (
-        <p className="save-status-dropped">{changes(status.dropped)} made in this tab {status.dropped === 1 ? "was" : "were"} not saved.</p>
-      )}
+      {status.dropped > 0 && <p className="save-status-dropped">{droppedSentence(status.dropped)}</p>}
       {/* A live paragraph rather than a status role, so the page's one status line stays the outline's. */}
       <p className="visually-hidden" aria-live="polite" aria-atomic="true">
         {spoken.text}
@@ -60,8 +83,23 @@ export function SaveStatus() {
   );
 }
 
+// The states in which nothing more can be sent, each with the reason after the dash.
+const STOPPED: Partial<Record<SaveState, string>> = {
+  outOfSync: "out of step with the saved project",
+  notFound: "this project was not found",
+  tooLarge: "the project has reached its size limit",
+};
+
 function Shown({ status }: { status: Status }) {
   const { state, pending, savedAt } = status;
+  const stopped = STOPPED[state];
+  if (stopped !== undefined) {
+    return (
+      <p>
+        <strong>Not saved</strong> — {stopped}
+      </p>
+    );
+  }
   switch (state) {
     case "saved":
       // A launch that never opened has no time to show, and says why elsewhere.
@@ -91,7 +129,15 @@ function Shown({ status }: { status: Status }) {
       return (
         <>
           <p>
-            <strong>Not saved — signed out.</strong> Your changes are kept in this tab until you{" "}
+            {savedAt === "" ? (
+              <>
+                <strong>Not opened — signed out.</strong> The project opens once you{" "}
+              </>
+            ) : (
+              <>
+                <strong>Not saved — signed out.</strong> Your changes are kept in this tab until you{" "}
+              </>
+            )}
             {courseId() === null ? (
               <a href="/sign-in" target="_blank" rel="noopener">
                 sign in again (opens in a new tab)
@@ -106,24 +152,8 @@ function Shown({ status }: { status: Status }) {
       );
     case "readOnly":
       return <p>Read-only in this tab</p>;
-    case "outOfSync":
-      return (
-        <p>
-          <strong>Not saved</strong> — out of step with the saved project
-        </p>
-      );
-    case "notFound":
-      return (
-        <p>
-          <strong>Not saved</strong> — this project was not found
-        </p>
-      );
-    case "tooLarge":
-      return (
-        <p>
-          <strong>Not saved</strong> — the project has reached its size limit
-        </p>
-      );
+    default:
+      return null;
   }
 }
 

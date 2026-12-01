@@ -4,21 +4,143 @@
 
 .findings {
   container: findings / inline-size;
+  position: relative;
   display: flex;
   flex-direction: column;
-  block-size: 100%;
   min-inline-size: 0;
-  overflow-y: auto;
   background: var(--side-paper);
 }
 
 .findings-heading {
+  flex: none;
+  border-block-end: 1px solid var(--hairline);
+  font-size: 1.125rem;
+}
+
+/* The heading is the fold toggle: the whole row is the target. */
+.findings-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px 20px 10px;
-  border-block-end: 1px solid var(--hairline);
-  font-size: 1.125rem;
+  inline-size: 100%;
+  padding: 14px 20px 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.findings-toggle[data-hovered] {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.findings-toggle[data-focus-visible] {
+  outline: 2px solid var(--select);
+  outline-offset: -2px;
+}
+
+/* The chevron points the way the panel folds: to the edge it sits on, and back out. */
+.findings-chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.findings[data-place="under"] .findings-chevron {
+  rotate: 90deg;
+}
+
+.findings[data-place="beside"][data-folded] .findings-chevron {
+  rotate: 180deg;
+}
+
+.findings[data-place="under"][data-folded] .findings-chevron {
+  rotate: -90deg;
+}
+
+/* Folded beside the main area, the panel is a strip: the word runs down it, the count upright. */
+.findings[data-place="beside"][data-folded] .findings-heading {
+  flex: 1 1 auto;
+  border-block-end: 0;
+}
+
+.findings[data-place="beside"][data-folded] .findings-toggle {
+  writing-mode: vertical-rl;
+  block-size: 100%;
+  justify-content: flex-start;
+  padding: 14px 10px;
+}
+
+.findings[data-place="beside"][data-folded] .findings-count {
+  writing-mode: horizontal-tb;
+}
+
+.findings[data-folded] .findings-heading {
+  border-block-end: 0;
+}
+
+.findings-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.findings-body:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: -2px;
+}
+
+/* The separator straddles the panel's inner edge; its line shows on hover, and in the
+   selection colour while it has the focus. */
+.findings-resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.findings-resize::after {
+  content: "";
+  position: absolute;
+}
+
+.findings[data-place="beside"] .findings-resize {
+  inset-block: 0;
+  inset-inline-start: -5px;
+  inline-size: 9px;
+  cursor: col-resize;
+}
+
+.findings[data-place="beside"] .findings-resize::after {
+  inset-block: 0;
+  inset-inline-start: 3px;
+  inline-size: 3px;
+}
+
+.findings[data-place="under"] .findings-resize {
+  inset-inline: 0;
+  inset-block-start: -5px;
+  block-size: 9px;
+  cursor: row-resize;
+}
+
+.findings[data-place="under"] .findings-resize::after {
+  inset-inline: 0;
+  inset-block-start: 3px;
+  block-size: 3px;
+}
+
+.findings-resize:hover::after {
+  background: var(--muted);
+}
+
+.findings-resize:focus-visible {
+  outline: none;
+}
+
+.findings-resize:focus-visible::after {
+  background: var(--select);
 }
 
 /* A number standing on its own sits in a count chip (STYLES.md, "Chips"). */
@@ -148,6 +270,11 @@
   .finding-severity,
   .findings-count {
     outline: 1px solid CanvasText;
+  }
+
+  .findings-resize:hover::after,
+  .findings-resize:focus-visible::after {
+    background: Highlight;
   }
 
   .finding-glyph-error > circle:first-child,

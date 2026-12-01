@@ -51,7 +51,10 @@ function fakeApi(takeOverResult: TakeOverResult) {
     heartbeat: (_p, editSessionId) =>
       new Promise((resolve) => beats.push({ editSessionId, answer: (r) => (resolve(r), settle()) })),
     takeOver: async () => takeOverResult,
-    release: (_p, editSessionId) => released.push(editSessionId),
+    release: (_p, editSessionId) => {
+      released.push(editSessionId);
+      return Promise.resolve();
+    },
   };
   return { api, beats, released, saves };
 }

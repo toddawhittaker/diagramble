@@ -1,6 +1,7 @@
 // What the screens read and call about saving and the launch (docs/SPEC.md section
 // 3.9): the save status, a takeover, sending again after signing in, reloading an
-// out-of-sync project, and the course the app was launched for.
+// out-of-sync project, giving up editing before signing out, and the course the app was
+// launched for.
 import { useSyncExternalStore } from "react";
 import type { TakeOverResult } from "../saving/api.ts";
 import type { SaveStatus } from "../saving/queue.ts";
@@ -27,6 +28,11 @@ export function retry(): Promise<void> {
 /** Gives up the lease and reloads the page, which opens the saved project. */
 export function reloadProject(): void {
   activeLaunch().reloadProject();
+}
+
+/** Stops the heartbeat and gives up the lease if this tab holds it, leaving the page as it is. */
+export function releaseEditing(): Promise<void> {
+  return activeLaunch().releaseEditing();
 }
 
 /** The course the app was launched for, or null for a password account's own project. */
