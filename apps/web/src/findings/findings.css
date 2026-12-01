@@ -60,7 +60,12 @@
   rotate: -90deg;
 }
 
-/* Folded beside the main area, the panel is a strip: the word runs down it, the count upright. */
+/* Folded beside the main area, the panel is a strip: the word runs down it, the count upright.
+   The strip takes the width of its heading, so it is no size container. */
+.findings[data-place="beside"][data-folded] {
+  container-type: normal;
+}
+
 .findings[data-place="beside"][data-folded] .findings-heading {
   flex: 1 1 auto;
   border-block-end: 0;

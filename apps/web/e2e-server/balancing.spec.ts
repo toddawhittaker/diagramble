@@ -14,7 +14,7 @@ test("a child diagram missing a parent's flow shows a BAL-01 finding with its re
   await addItem(page, "Customer");
   await addFlow(page, "Order", "Customer", "0 Order Processing");
 
-  const findings = page.getByRole("region", { name: /^Findings/ });
+  const findings = page.getByRole("complementary", { name: /^Findings/ });
   const balancing = findings.getByRole("listitem").filter({ hasText: "BAL-01" });
 
   // Expanding the process carries its flow down to the child diagram, so the two balance.

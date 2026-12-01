@@ -140,7 +140,13 @@ test("the findings fold to a strip beside the main area, which widens to take th
   expect(aside.getBoundingClientRect().width).toBe(320);
   const mainBefore = main.getBoundingClientRect().width;
   await userEvent.click(page.getByRole("button", { name: /^Findings \d+$/ }));
-  expect(aside.getBoundingClientRect().width).toBeLessThan(64);
+  // A strip as wide as its heading: room for the word, the count and the toggle.
+  const strip = aside.getBoundingClientRect();
+  expect(strip.width).toBeGreaterThanOrEqual(32);
+  expect(strip.width).toBeLessThan(64);
+  const toggle = page.getByRole("button", { name: /^Findings \d+$/ }).element().getBoundingClientRect();
+  expect(toggle.left).toBeGreaterThanOrEqual(strip.left);
+  expect(toggle.right).toBeLessThanOrEqual(strip.right);
   expect(main.getBoundingClientRect().width).toBeGreaterThan(mainBefore + 250);
   await expect.element(page.getByRole("button", { name: /^Findings \d+$/ })).toBeVisible();
 });
