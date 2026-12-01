@@ -10,7 +10,7 @@ import { expandCommand } from "../store/expand.ts";
 import { dispatch, store } from "../store/store.ts";
 import "../theme/theme.css";
 import { FindingsList } from "./FindingsList.tsx";
-import { DEFAULT_PREFS, widthBounds } from "./panel.ts";
+import { DEFAULT_PREFS, heightBounds, widthBounds } from "./panel.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -179,6 +179,7 @@ test("beside the main area the edge is a vertical separator: arrows step, Home a
   await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width));
   await expect.element(separator).toHaveAttribute("aria-valuemin", String(bounds.min));
   await expect.element(separator).toHaveAttribute("aria-valuemax", String(bounds.max));
+  await expect.element(separator).toHaveAttribute("aria-valuetext", `${DEFAULT_PREFS.width} pixels wide`);
   // The frame sizes the panel from this property; its tests measure the result.
   expect(list()?.style.getPropertyValue("--findings-size")).toBe(`${DEFAULT_PREFS.width}px`);
 
@@ -216,12 +217,78 @@ test("dragging the edge resizes the panel, within its bounds", async () => {
   expect(stored()).toMatchObject({ width: widthBounds(1280).max });
 });
 
+// WCAG 2.5.7: a single pointer resizes too. A press on the edge that does not move switches
+// between the default size and the largest the window allows.
+const press = (type: string, x: number, y = 300) =>
+  new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, pointerId: 1 });
+
+test("a click on the edge switches between the default and the largest size", async () => {
+  await page.viewport(1280, 800);
+  act(() => root.render(<FindingsList />));
+  const max = widthBounds(1280).max;
+  await userEvent.click(edge());
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(max));
+  expect(stored()).toMatchObject({ width: max });
+  await userEvent.click(edge());
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width));
+  // From any other size, a click gives the largest.
+  (edge().element() as HTMLElement).focus();
+  await userEvent.keyboard("{Home}");
+  const separator = edge().element();
+  act(() => void separator.dispatchEvent(press("pointerdown", 900)));
+  act(() => void window.dispatchEvent(press("pointerup", 900)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(max));
+});
+
+test("a drag is not a click, even one that ends where it began", async () => {
+  await page.viewport(1280, 800);
+  act(() => root.render(<FindingsList />));
+  const separator = edge().element();
+  act(() => void separator.dispatchEvent(press("pointerdown", 900)));
+  act(() => void window.dispatchEvent(press("pointermove", 860)));
+  act(() => void window.dispatchEvent(press("pointerup", 860)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width + 40));
+  act(() => void separator.dispatchEvent(press("pointerdown", 900)));
+  act(() => void window.dispatchEvent(press("pointermove", 940)));
+  act(() => void window.dispatchEvent(press("pointermove", 900)));
+  act(() => void window.dispatchEvent(press("pointerup", 900)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.width + 40));
+});
+
+test("under the main area a click on the edge switches the height", async () => {
+  await page.viewport(768, 800);
+  act(() => root.render(<FindingsList />));
+  const separator = edge().element();
+  act(() => void separator.dispatchEvent(press("pointerdown", 300, 500)));
+  act(() => void window.dispatchEvent(press("pointerup", 300, 500)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(heightBounds(800).max));
+  await expect.element(edge()).toHaveAttribute("aria-valuetext", `${heightBounds(800).max} pixels tall`);
+  act(() => void separator.dispatchEvent(press("pointerdown", 300, 500)));
+  act(() => void window.dispatchEvent(press("pointerup", 300, 500)));
+  await expect.element(edge()).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height));
+});
+
+test("the edge is a 24-pixel target inside the panel, its line on the panel's edge", async () => {
+  for (const [width, beside] of [[1280, true], [768, false]] as const) {
+    await page.viewport(width, 800);
+    act(() => root.render(<FindingsList />));
+    const target = edge().element().getBoundingClientRect();
+    const line = getComputedStyle(edge().element(), "::after");
+    expect(beside ? target.width : target.height).toBe(24);
+    expect(beside ? line.width : line.height).toBe("3px");
+    expect(beside ? line.left : line.top).toBe("0px");
+    const panel = list()!.getBoundingClientRect();
+    expect(beside ? target.left : target.top).toBe(beside ? panel.left : panel.top);
+  }
+});
+
 test("under the main area the edge is a horizontal separator that sets the height", async () => {
   await page.viewport(768, 800);
   act(() => root.render(<FindingsList />));
   const separator = edge();
   await expect.element(separator).toHaveAttribute("aria-orientation", "horizontal");
   await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height));
+  await expect.element(separator).toHaveAttribute("aria-valuetext", `${DEFAULT_PREFS.height} pixels tall`);
   (separator.element() as HTMLElement).focus();
   await userEvent.keyboard("{ArrowUp}");
   await expect.element(separator).toHaveAttribute("aria-valuenow", String(DEFAULT_PREFS.height + 16));
