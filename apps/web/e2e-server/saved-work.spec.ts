@@ -7,8 +7,8 @@ import { launch, nextSave } from "./launch.ts";
 test("a second launch opens the work the first launch saved", async ({ context }) => {
   const name = `Clinic booking ${crypto.randomUUID().slice(0, 8)}`;
 
-  const first = await context.newPage();
-  const course = await launch(first, { person: "sam", course: "is301" });
+  const mock = await context.newPage();
+  const { tab: first, course } = await launch(mock, { person: "sam", course: "is301" });
   await first.getByRole("button", { name: "Rename project" }).click();
   await first.getByRole("textbox", { name: "Project name" }).fill(name);
   const saved = nextSave(first);
@@ -18,8 +18,8 @@ test("a second launch opens the work the first launch saved", async ({ context }
   await expect(first.getByText(/^Saved \d/)).toBeVisible();
   await first.close();
 
-  const second = await context.newPage();
-  expect(await launch(second, { person: "sam", course: "is301" })).toBe(course);
+  const { tab: second, course: again } = await launch(mock, { person: "sam", course: "is301" });
+  expect(again).toBe(course);
   await expect(second.getByText(name)).toBeVisible();
   await expect(second.getByText(/^Saved \d/)).toBeVisible();
   // The first tab was closed, so this one holds the editing and is not read-only.

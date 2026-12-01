@@ -196,6 +196,77 @@ textarea {
   font-size: 13px;
 }
 
+/* A menu in a popover: a square sheet with an ink edge. The item under the pointer or the
+   arrow keys has the selection tint; a checked item has an ink check, never colour alone. */
+.menu-popover {
+  border: 1px solid var(--ink, CanvasText);
+  background: var(--paper, Canvas);
+  color: var(--ink, CanvasText);
+  font-family: var(--font-body, system-ui);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  outline: none;
+}
+
+.menu-header {
+  padding: 6px 12px 2px;
+  color: var(--muted, GrayText);
+  font-size: 13px;
+}
+
+.menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-block-size: 24px;
+  padding: 6px 12px;
+  cursor: default;
+  outline: none;
+}
+
+.menu-item[data-focused] {
+  background: var(--select-tint, Highlight);
+}
+
+.menu-item[data-focus-visible] {
+  outline: 2px solid var(--select, Highlight);
+  outline-offset: -2px;
+}
+
+/* A choice among items: a column for the check, so the labels line up checked or not. */
+.menu-item-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 10px;
+}
+
+.menu-item-check::before {
+  content: "";
+  justify-self: center;
+  inline-size: 5px;
+  block-size: 10px;
+  margin-block-start: -3px;
+  border: solid transparent;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.menu-item-check[data-selected]::before {
+  border-color: currentColor;
+}
+
+@media (forced-colors: active) {
+  .menu-item[data-focused] {
+    outline: 2px solid Highlight;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

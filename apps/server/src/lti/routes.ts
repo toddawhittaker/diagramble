@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
 import type { Kysely } from "kysely";
 import { clearingOptions, cookieName, cookieOptions, startSession } from "../accounts/sessions.ts";
-import { createLtiAccount, findLtiMethod } from "../accounts/store.ts";
+import { createLtiAccount, findLtiMethod, setDisplayName } from "../accounts/store.ts";
 import type { Database } from "../db/schema.ts";
 import type { Settings } from "../settings.ts";
 import { isFramed, isNavigation, type LtiLoginParams, startLogin } from "./login.ts";
@@ -125,6 +125,8 @@ export function ltiRoutes(
         email: launch.email,
       }));
     if (method.disabled) return refuseAndClear(403, "account_disabled");
+    // A name changed in Canvas follows on the next launch; a token with no name keeps the old one.
+    if (launch.displayName !== null) await setDisplayName(db, method.accountId, launch.displayName);
 
     const courseId = await upsertCourse(db, {
       issuer: launch.issuer,

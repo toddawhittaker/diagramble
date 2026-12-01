@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { Link, Outlet, useMatch, useParams } from "react-router";
 import { FindingsList } from "../findings/FindingsList.tsx";
 import { useDocument } from "../store/hooks.ts";
-import { ColourSwitch } from "./ColourSwitch.tsx";
+import { Account } from "./Account.tsx";
 import { EditingNotice } from "./EditingNotice.tsx";
 import { Navigator } from "./Navigator.tsx";
 import { PageHeader } from "./PageHeader.tsx";
@@ -35,8 +35,8 @@ export function Frame() {
         </Link>
         <ProjectName />
         <SaveStatus />
-        <ColourSwitch />
         <SignOut />
+        <Account />
       </header>
       <EditingNotice />
       <Navigator current={diagramId} view={view} />

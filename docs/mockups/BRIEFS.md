@@ -30,9 +30,10 @@ every role named below.
 | Left | The product name "Diagramble", then the project name "Clinic appointments" |
 | Right | "Saved 9:32 pm" in muted text. Then the project's problem count: an error mark with "1" and a warning mark with "2". Then the primary button "Export PDF" |
 
-There is no user name, avatar or menu in the top bar. The chosen style adds one small
-switch between "Saved 9:32 pm" and the problem count, for light and dark mode
-([STYLES.md](STYLES.md)).
+The top bar ends with a round account button showing the signed-in person's initials. Its
+menu names the person, with their login under the name, and holds the choice of light or
+dark mode ([STYLES.md](STYLES.md)). The button is the one round shape in the style, because
+it stands for a person rather than an action.
 
 **Navigator.** A sidebar on the left, 216 wide, from under the top bar to the bottom. It
 lists the parts of the project in a fixed order. The row for the part now open is shown

@@ -7,9 +7,9 @@ import { APP_URL } from "./stack.ts";
 
 const SENTENCE = "Diagramble opens in its own tab. Ask your instructor to set this tool to open in a new tab.";
 
-test("a launch inside the platform's frame shows one sentence and signs nobody in", async ({ page, context }) => {
-  const refused = page.waitForResponse((r) => new URL(r.url()).pathname === "/lti/login");
-  await startLaunch(page, { person: "sam", course: "is301", frame: true });
+test("a launch inside the platform's frame shows one sentence and signs nobody in", async ({ page: mock, context }) => {
+  const refused = context.waitForEvent("response", (r) => new URL(r.url()).pathname === "/lti/login");
+  const page = await startLaunch(mock, { person: "sam", course: "is301", frame: true });
   expect((await refused).status()).toBe(400);
 
   const frame = page.frameLocator('iframe[title="Diagramble"]');

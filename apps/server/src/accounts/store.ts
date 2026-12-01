@@ -258,3 +258,25 @@ export async function createLtiAccount(
     throw error;
   }
 }
+
+/** Set the name an account is shown by. */
+export async function setDisplayName(
+  db: Kysely<Database>,
+  accountId: string,
+  displayName: string,
+): Promise<void> {
+  await db.updateTable("accounts").set({ display_name: displayName }).where("id", "=", accountId).execute();
+}
+
+/** An account's login and display name. Throws when the account does not exist. */
+export async function findProfile(
+  db: Kysely<Database>,
+  accountId: string,
+): Promise<{ login: string; displayName: string }> {
+  const row = await db
+    .selectFrom("accounts")
+    .select(["login", "display_name"])
+    .where("id", "=", accountId)
+    .executeTakeFirstOrThrow();
+  return { login: row.login, displayName: row.display_name };
+}

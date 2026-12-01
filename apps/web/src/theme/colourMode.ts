@@ -59,7 +59,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The mode on screen, for the colour switch to show which one is checked. */
+/** The mode on screen, for the account menu to show which one is checked. */
 export function useColourMode(): ColourMode {
   return useSyncExternalStore(subscribe, colourMode);
 }

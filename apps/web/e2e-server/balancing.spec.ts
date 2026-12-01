@@ -6,8 +6,8 @@ import { expect, test } from "@playwright/test";
 import { addFlow, addItem, focusItems, focusRow, openOutline, renameFocusedRow } from "../e2e/outline.ts";
 import { launch, nextSave } from "./launch.ts";
 
-test("a child diagram missing a parent's flow shows a BAL-01 finding with its reason and fix", async ({ page }) => {
-  await launch(page, { person: "sam", course: "is420" });
+test("a child diagram missing a parent's flow shows a BAL-01 finding with its reason and fix", async ({ page: mock }) => {
+  const { tab: page } = await launch(mock, { person: "sam", course: "is420" });
   await openOutline(page);
   await focusItems(page);
   await renameFocusedRow(page, "Order Processing");

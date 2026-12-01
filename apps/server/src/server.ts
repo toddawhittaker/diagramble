@@ -5,6 +5,7 @@ import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
+import { meRoutes } from "./accounts/me.ts";
 import { accountRoutes } from "./accounts/routes.ts";
 import { createSignInLimiter } from "./accounts/sign-in-limit.ts";
 import type { Database } from "./db/schema.ts";
@@ -54,6 +55,7 @@ export async function buildServer({
   installGuard(app, { db, settings, now });
   healthRoutes(app, db);
   accountRoutes(app, { db, settings, now, limiter });
+  meRoutes(app, db);
   projectRoutes(app, { db, now });
   if (settings.lti) ltiRoutes(app, { db, settings, lti: settings.lti, now, keys: ltiKeys });
   await staticFiles(app, settings.staticDir);
