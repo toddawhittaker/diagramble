@@ -165,10 +165,7 @@ from faculty while the rest of Release 0 is built.
 - Every request signed in by the session cookie that changes anything is refused
   unless its `Origin` header matches the app host; `Origin: null` and a missing
   `Origin` are refused too (SPEC.md section 1, "Host names"). Tests cover each case.
-- Every path except the sign-in page and a health check needs a session. Until Epic 8
-  serves the web app's build, the server serves the prototype's build behind the
-  sign-in. The Docker build runs the prototype's own `npm ci` and `npm run build`; no
-  file in `prototype/` changes (section 1's rule 7).
+- Every path except the sign-in page and a health check needs a session.
 - The Docker image, and the Compose file that adds PostgreSQL.
 
 Exit: the Docker image deployed behind a reverse proxy, where a person with a password

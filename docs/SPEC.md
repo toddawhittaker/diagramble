@@ -69,8 +69,10 @@ In scope:
 
 1. The semantic model and its commands, as a tested library with no user interface.
 2. The DFD rules in section 5, including balancing through the dictionary. The app shows
-   the whole project's findings as a plain list beside the view, each with its severity,
-   rule code, message, reason and fix; Release 1's problems panel replaces it.
+   the whole project's findings as a plain list in a panel beside the view, each with its
+   severity, rule code, message, reason and fix. The student can fold the panel and resize
+   it, by pointer or keyboard, and the browser remembers both; Release 1's problems panel
+   replaces it.
 3. The three test cases in section 6, passing as automated tests.
 4. A minimal canvas that shows one model on a context diagram and its child diagrams. It also
    edits: a tool strip (Select, Move, Process, Data store, External entity, Data flow and Control
@@ -545,9 +547,11 @@ each open and each takeover, and nothing else makes one.
   of sync or signed out. It sends a release on `pagehide`, with `fetch` set to `keepalive`.
   A page that goes into the browser's back and forward cache (`pagehide` with
   `persisted`) gives up its lease and turns read-only at once, so a restored tab sends no
-  heartbeat, edits only through a takeover, and is not reopened automatically. When no save crossed a heartbeat and its reply gives a
-  version other than the one this tab last saved, the project changed elsewhere and the
-  queue turns out of sync.
+  heartbeat, edits only through a takeover, and is not reopened automatically. Signing out
+  sends the release first, waiting at most 2 seconds, so the same account can edit at once
+  after signing in again. When no save crossed a heartbeat and its reply gives a version
+  other than the one this tab last saved, the project changed elsewhere and the queue
+  turns out of sync.
 - A tab learns it lost editing from a heartbeat answered `editing: false` or a save
   refused `notEditing`. It drops the commands still waiting, turns read-only, and says how
   many changes made in it were not saved because another tab took over. It keeps showing

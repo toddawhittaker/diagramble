@@ -86,7 +86,6 @@ that is not a gap in something built goes in a GitHub issue instead.
   end.
 - An opened project that is offline has no manual retry; it sends again on a timer and when
   the connection returns.
-- Signing out does not release the editing lease; it lapses after 60 seconds.
 - Deleting an item shown twice on one diagram takes several undo steps; it needs a compound
   command in the model.
 - A flow edit is several commands and can stop halfway on a refusal; it needs the same
