@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createFakeApi } from "../../dev/fake-api.ts";
+import "../theme/theme.css";
 import { endLaunches, fakeLaunch, type FakeLaunch } from "./fake-launch.ts";
 import { SignOut } from "./SignOut.tsx";
 
@@ -57,8 +58,13 @@ test("a release with no answer holds sign-out up for two seconds at most", async
   await userEvent.click(signOut());
   expect(launch.editing).toEqual(["release"]);
   expect(sent).toEqual([]);
-  // The button keeps the focus and ignores a second press while it waits.
-  await expect.element(signOut()).toHaveFocus();
+  // The button says it is waiting, keeps the focus and ignores a second press.
+  const waiting = page.getByRole("button", { name: "Signing out…" });
+  await expect.element(waiting).toHaveFocus();
+  await expect.element(waiting).toHaveAttribute("aria-disabled", "true");
+  await expect.element(waiting).toHaveAttribute("data-pending", "true");
+  await expect.element(signOut()).not.toBeInTheDocument();
+  expect(getComputedStyle(waiting.element()).cursor).toBe("progress");
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => sent, { timeout: 3000 }).toEqual([{ action: "/sign-out", editingBefore: ["release"] }]);
 });

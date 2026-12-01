@@ -54,6 +54,14 @@ export function sizeForKey(key: string, size: number, bounds: Bounds, beside: bo
   return null;
 }
 
+/**
+ * The size a click on the separator gives the panel: the largest the window allows, or the
+ * default once it is there (WCAG 2.5.7, a single pointer resizes without dragging).
+ */
+export function sizeForClick(size: number, bounds: Bounds, beside: boolean): number {
+  return size >= bounds.max ? clamp(beside ? DEFAULT_PREFS.width : DEFAULT_PREFS.height, bounds) : bounds.max;
+}
+
 function isSize(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }

@@ -66,14 +66,22 @@
   container-type: normal;
 }
 
+/* The heading fills the strip and the toggle fills the heading. The toggle's length comes
+   from the strip, never from its own vertical writing, so the strip keeps to the window
+   (WCAG 1.4.10). */
 .findings[data-place="beside"][data-folded] .findings-heading {
-  flex: 1 1 auto;
+  display: flex;
+  flex: 1 1 0;
+  min-block-size: 0;
   border-block-end: 0;
 }
 
 .findings[data-place="beside"][data-folded] .findings-toggle {
   writing-mode: vertical-rl;
-  block-size: 100%;
+  flex: 1 1 0;
+  inline-size: auto;
+  block-size: auto;
+  min-inline-size: 0;
   justify-content: flex-start;
   padding: 14px 10px;
 }
@@ -97,8 +105,9 @@
   outline-offset: -2px;
 }
 
-/* The separator straddles the panel's inner edge; its line shows on hover, and in the
-   selection colour while it has the focus. */
+/* The separator straddles the panel's inner edge: a 24-pixel target (WCAG 2.5.8) with its
+   3-pixel line in the middle, on the edge itself. The line shows on hover, and in the
+   selection colour while the separator has the focus. */
 .findings-resize {
   position: absolute;
   z-index: 1;
@@ -112,27 +121,27 @@
 
 .findings[data-place="beside"] .findings-resize {
   inset-block: 0;
-  inset-inline-start: -5px;
-  inline-size: 9px;
+  inset-inline-start: -12px;
+  inline-size: 24px;
   cursor: col-resize;
 }
 
 .findings[data-place="beside"] .findings-resize::after {
   inset-block: 0;
-  inset-inline-start: 3px;
+  inset-inline-start: 10.5px;
   inline-size: 3px;
 }
 
 .findings[data-place="under"] .findings-resize {
   inset-inline: 0;
-  inset-block-start: -5px;
-  block-size: 9px;
+  inset-block-start: -12px;
+  block-size: 24px;
   cursor: row-resize;
 }
 
 .findings[data-place="under"] .findings-resize::after {
   inset-inline: 0;
-  inset-block-start: 3px;
+  inset-block-start: 10.5px;
   block-size: 3px;
 }
 
