@@ -4,6 +4,7 @@
 import { CLIENT_ID, COURSES, PEOPLE } from "@diagramble/mock-lti";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { endSession } from "../accounts/sessions.ts";
 import { findLtiMethod, setDisabled } from "../accounts/store.ts";
 import { createTestDb, type TestDb } from "../db/testing.ts";
 import {
@@ -107,6 +108,17 @@ describe("the login", () => {
     expect(response.statusCode).toBe(303);
   });
 
+  test("a login inside a legacy frame element is refused as framed too", async () => {
+    const response = await app.inject({
+      url: "/lti/login",
+      query: { iss: PLATFORM, login_hint: sam.sub, target_link_uri: `${HTTPS_ORIGIN}/`, client_id: CLIENT_ID },
+      headers: { "sec-fetch-dest": "frame" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain(FRAMED_SENTENCE);
+    expect(setCookieLines(response)).toEqual([]);
+  });
+
   test("a login inside a frame answers the framed page, stores no state, sets no cookie, and logs framed", async () => {
     const before = await testDb.db.selectFrom("lti_login_states").select("state_hash").execute();
     logLines.length = 0;
@@ -190,13 +202,17 @@ describe("a good launch", () => {
     expect((await membership(first!.accountId))[0]!.role).toBe("instructor");
   });
 
-  test("ends the session the browser sent", async () => {
+  // A real browser sends no Lax session cookie on the platform's cross-site POST, so a
+  // launch cannot end the session it replaces; that session ends at its 24-hour limit.
+  test("makes a new session and leaves the one the browser sent to end at its limit", async () => {
     const accounts = await makeAccounts(testDb.db, ["sentbefore"]);
     const old = await sessionToken(testDb.db, accounts.sentbefore!, Date.now());
     const response = await runLaunchWithSession(old);
     expect(response.statusCode).toBe(303);
+    expect(cookieOf(response, HTTPS_COOKIE)!.value).not.toBe(old);
     const reuse = await app.inject({ url: "/", headers: { cookie: `${HTTPS_COOKIE}=${old}` } });
-    expect(reuse.statusCode).toBe(401);
+    expect(reuse.statusCode).toBe(200);
+    await endSession(testDb.db, old);
   });
 });
 

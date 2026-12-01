@@ -58,6 +58,9 @@ type OpenBody = {
 
 type Tab = { handler: FakeHandler; projectId: string; editSessionId: string; diagramId: string };
 
+const COURSE_A = "6f1c2a40-0b7e-4c52-9a77-3d1f0c5e8a11";
+const COURSE_B = "b3d90e7a-5c12-4f08-8e21-7a4c6d2f9b30";
+
 function openTab(handler: FakeHandler, courseId: string | null = null): { tab: Tab; reply: FakeReply; body: OpenBody } {
   const reply = post(handler, "/api/projects/open", JSON.stringify({ courseId }));
   const body = reply.body as OpenBody;
@@ -115,11 +118,20 @@ describe("opening a project (SPEC.md sections 2 and 3.9)", () => {
   test("each course, and the account's own project, has its own project", () => {
     const { handler } = makeApi();
     const own = openTab(handler, null).body;
-    const a = openTab(handler, "course-a").body;
-    const b = openTab(handler, "course-b").body;
+    const a = openTab(handler, COURSE_A).body;
+    const b = openTab(handler, COURSE_B).body;
     expect(new Set([own.projectId, a.projectId, b.projectId]).size).toBe(3);
-    expect(openTab(handler, "course-a").body.projectId).toBe(a.projectId);
+    expect(openTab(handler, COURSE_A).body.projectId).toBe(a.projectId);
     expect(openTab(handler, null).body.projectId).toBe(own.projectId);
+  });
+
+  test("a course id that is not a UUID is a 404 notFound, as on the server", () => {
+    const { handler } = makeApi();
+    for (const courseId of ["course-a", "", "00000000-0000-4000-8000-00000000000g"]) {
+      const answer = post(handler, "/api/projects/open", JSON.stringify({ courseId }));
+      expect(answer.status, courseId).toBe(404);
+      expect(answer.body).toEqual({ code: "notFound", message: expect.any(String) });
+    }
   });
 
   test("a body that is not { courseId: string | null } is a 400 invalid", () => {
@@ -557,6 +569,34 @@ describe("the Vite plugin and its middleware", () => {
   test("a body past the largest allowed is refused with 413 without being kept", async () => {
     const result = await run(fakeApiMiddleware(), "POST", "/api/projects/open", ["x".repeat(MAX_COMMAND_BODY_BYTES), "y"]);
     expect(result.sent.status).toBe(413);
+    expect(JSON.parse(result.sent.body ?? "")).toEqual({ code: "tooLarge", message: expect.stringContaining("4 KB") });
+  });
+
+  test("a command body past the largest allowed is a 413 that names the 256 KB limit", async () => {
+    const id = "6f1c2a40-0b7e-4c52-9a77-3d1f0c5e8a11";
+    const result = await run(fakeApiMiddleware(), "POST", `/api/projects/${id}/commands`, ["x".repeat(MAX_COMMAND_BODY_BYTES), "y"]);
+    expect(result.sent.status).toBe(413);
+    expect(JSON.parse(result.sent.body ?? "")).toEqual({ code: "tooLarge", message: expect.stringContaining("256 KB") });
+  });
+
+  test("a body past the largest allowed on a path with no route is still a 404", async () => {
+    const result = await run(fakeApiMiddleware(), "POST", "/api/projects/", ["x".repeat(MAX_COMMAND_BODY_BYTES), "y"]);
+    expect(result.sent.status).toBe(404);
+  });
+
+  test("a handler that throws is a 400 invalid, not a hung request", async () => {
+    const throwing = fakeApiMiddleware(() => {
+      throw new URIError("malformed");
+    });
+    const result = await run(throwing, "POST", "/api/projects/open", ["{}"]);
+    expect(result.sent.status).toBe(400);
+    expect(JSON.parse(result.sent.body ?? "")).toEqual({ code: "invalid", message: expect.any(String) });
+  });
+
+  test("a project id that does not decode, such as %E0, is a 400 invalid", async () => {
+    const result = await run(fakeApiMiddleware(), "POST", "/api/projects/%E0/commands", ["{}"]);
+    expect(result.sent.status).toBe(400);
+    expect(JSON.parse(result.sent.body ?? "")).toEqual({ code: "invalid", message: expect.any(String) });
   });
 
   test("a method with no route is a 404 and a handler that declines gives a bare 404", async () => {

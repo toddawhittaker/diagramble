@@ -6,7 +6,7 @@
 // rewritten at once to `/courses/<id>/`, and the router takes `/courses/<id>` as its
 // basename, so every link and reload keeps the course. A password account's own
 // project has no course and stays at `/`.
-import { createSaveApi, type TakeOverResult } from "../saving/api.ts";
+import { createSaveApi, type OpenResult, type TakeOverResult } from "../saving/api.ts";
 import { createEditing, type Editing } from "../saving/editing.ts";
 import { type Clock, createSaveQueue, type SaveQueue, type SaveState, type SaveStatus } from "../saving/queue.ts";
 import { newId } from "../store/ids.ts";
@@ -18,7 +18,7 @@ export type LaunchEnv = {
   fetch: typeof fetch;
   location: { readonly pathname: string; readonly search: string; readonly hash: string; reload(): void };
   history: { replaceState(data: unknown, unused: string, url: string): void };
-  /** The window: `online`, `offline`, `beforeunload`, `pagehide` and `pageshow` are heard here. */
+  /** The window: `online`, `offline`, `beforeunload` and `pagehide` are heard here. */
   page: EventTarget;
   /** The document: `visibilitychange` is heard here. */
   visibility: EventTarget & { readonly visibilityState: string };
@@ -74,6 +74,15 @@ const REFUSALS: Partial<Record<SaveState, string>> = {
   tooLarge: "The project has reached the size limit, so the change was not made.",
 };
 
+// How a failed open shows: no connection waits for the network, and anything the
+// server answered that the app does not know leaves the tab out of step.
+const OPEN_FAILURE: Record<Exclude<OpenResult, { kind: "opened" }>["kind"], SaveState> = {
+  retry: "offline",
+  unexpected: "outOfSync",
+  signedOut: "signedOut",
+  notFound: "notFound",
+};
+
 const NOT_OPEN = "The project has not opened, so the change was not made.";
 
 /**
@@ -115,6 +124,7 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
   const listeners = new Set<() => void>();
   let current = NO_SAVE;
   let opened: Opened | null = null;
+  let opening: Promise<void> | null = null;
 
   function show(next: SaveStatus): void {
     current = next;
@@ -124,9 +134,7 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
   async function open(): Promise<void> {
     const result = await api.open(course.courseId);
     if (result.kind !== "opened") {
-      const state: SaveState =
-        result.kind === "retry" ? "offline" : result.kind === "unexpected" ? "outOfSync" : result.kind;
-      show({ ...NO_SAVE, state });
+      show({ ...NO_SAVE, state: OPEN_FAILURE[result.kind] });
       return;
     }
     const { reply } = result;
@@ -153,6 +161,19 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
     show(queue.status());
   }
 
+  // One open at a time: a caller that arrives while one is in flight gets that one.
+  function openOnce(): Promise<void> {
+    opening ??= open().finally(() => {
+      opening = null;
+    });
+    return opening;
+  }
+
+  // An open that failed for the network tries again when the browser is back online.
+  env.page.addEventListener("online", () => {
+    if (opened === null && current.state === "offline") void openOnce();
+  });
+
   env.store.connect({
     refusal: () => refusalFor(current.state, opened !== null),
     enqueue: (command) => opened?.queue.enqueue(command),
@@ -174,7 +195,7 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
       return result.kind;
     },
     async retry() {
-      if (opened === null) await open();
+      if (opened === null) await openOnce();
       else opened.queue.retry();
     },
     reloadProject() {
@@ -189,7 +210,7 @@ export async function startLaunch(env: LaunchEnv): Promise<Launch> {
     },
   };
   active = launch;
-  await open();
+  await openOnce();
   return launch;
 }
 

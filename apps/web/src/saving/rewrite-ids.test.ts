@@ -11,8 +11,16 @@ test("replaces every string value equal to a clashing id, at any depth", () => {
   });
 });
 
-test("leaves keys, longer strings and other ids alone", () => {
-  const args = { a1: "a1x", name: "xa1", other: "b2" };
+test("replaces an id used as an object key, at any depth", () => {
+  const args = { flowIds: { a1: { flowId: "f", routeId: "r" } }, a1: "a1x" };
+  expect(rewriteIds(args, map)).toEqual({
+    value: { flowIds: { z9: { flowId: "f", routeId: "r" } }, z9: "a1x" },
+    replaced: new Set(["a1"]),
+  });
+});
+
+test("leaves longer strings and other ids alone", () => {
+  const args = { name: "xa1", a1x: "a1 and more", other: "b2" };
   expect(rewriteIds(args, map)).toEqual({ value: args, replaced: new Set() });
 });
 

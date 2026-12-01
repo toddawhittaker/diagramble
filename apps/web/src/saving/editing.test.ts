@@ -191,17 +191,31 @@ test("the editing tab releases the lease on pagehide; a read-only tab does not",
 });
 
 // SPEC.md 3.9: a tab restored from the back and forward cache has given up its lease,
-// so it is read-only until it takes over.
-test("a page restored from the back and forward cache turns read-only at once and sends no heartbeat", async () => {
-  const { queue, beats, saves, time, page } = setup();
+// so it is read-only until it takes over. It turns read-only as the page goes into the
+// cache (pagehide with persisted), so it never sends a heartbeat when it comes back.
+test("a page going into the back and forward cache turns read-only at once and sends no heartbeat", async () => {
+  const { queue, beats, saves, released, time, page, visibility } = setup();
   queue.enqueue({ type: "rename", args: {} });
-  page.dispatchEvent(new Event("pagehide"));
-  page.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  page.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  expect(released).toEqual(["s1"]);
   expect(queue.status()).toMatchObject({ state: "readOnly", pending: 0, dropped: 1 });
   saves[0]?.answer({ kind: "saved", seq: 42, savedAt: "t42" });
   await time.advance(HEARTBEAT_MS * 3);
   expect(beats).toHaveLength(0);
+  // Restored: shown again and visible again, and still no heartbeat.
+  page.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  visibility.show("hidden");
+  visibility.show("visible");
+  await time.advance(HEARTBEAT_MS * 3);
+  expect(beats).toHaveLength(0);
   expect(queue.status().state).toBe("readOnly");
+});
+
+test("a page that is going away for good keeps editing state, since it will not come back", async () => {
+  const { queue, released, page } = setup();
+  page.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+  expect(released).toEqual(["s1"]);
+  expect(queue.status().state).toBe("saved");
 });
 
 test("a page shown for the first time, not from the cache, keeps editing", async () => {
@@ -212,17 +226,19 @@ test("a page shown for the first time, not from the cache, keeps editing", async
   expect(beats).toHaveLength(1);
 });
 
-test("a read-only page restored from the cache stays as it was", () => {
-  const { queue, page } = setup(false);
+test("a read-only page going into the cache stays as it was and releases nothing", () => {
+  const { queue, released, page } = setup(false);
   const heard: unknown[] = [];
   queue.subscribe((status) => heard.push(status));
-  page.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  page.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   expect(queue.status()).toMatchObject({ state: "readOnly", dropped: 0 });
+  expect(released).toEqual([]);
   expect(heard).toEqual([]);
 });
 
 test("a restored page edits again after a takeover", async () => {
   const { queue, editing, beats, time, page } = setup();
+  page.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   page.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   await editing.takeOver();
   expect(queue.status().state).toBe("saved");
@@ -235,8 +251,7 @@ test("dispose stops the heartbeat and the listeners", async () => {
   editing.dispose();
   await time.advance(HEARTBEAT_MS * 3);
   visibility.show("visible");
-  page.dispatchEvent(new Event("pagehide"));
-  page.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  page.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   expect(beats).toHaveLength(0);
   expect(released).toEqual([]);
   expect(queue.status().state).toBe("saved");

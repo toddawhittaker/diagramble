@@ -47,7 +47,8 @@ export function isNavigation(headers: FetchHeaders): boolean {
 
 /** Whether the request loads a page inside a frame (SPEC.md section 1, "Canvas launch"). */
 export function isFramed(headers: FetchHeaders): boolean {
-  return headers["sec-fetch-dest"] === "iframe";
+  const dest = headers["sec-fetch-dest"];
+  return dest === "iframe" || dest === "frame";
 }
 
 /**

@@ -85,6 +85,29 @@ describe("followIds", () => {
     expect(entry?.origin).toBe("student");
   });
 
+  test("renames ids used as keys inside an undo command, as expandProcess does", () => {
+    const session: Session = {
+      doc: start.doc,
+      undo: [
+        {
+          command: {
+            type: "expandProcess",
+            args: { processId: "p0", diagramId: "d0", flowIds: { f1: { flowId: "k1", routeId: "kr1" } }, occurrenceIds: { f1: "o1" } },
+          },
+          origin: "student",
+          patch: [],
+          inverse: [],
+        },
+      ],
+      redo: [],
+    };
+    const [entry] = followIds(session, { f1: "n1" }).undo;
+    expect(entry?.command).toEqual({
+      type: "expandProcess",
+      args: { processId: "p0", diagramId: "d0", flowIds: { n1: { flowId: "k1", routeId: "kr1" } }, occurrenceIds: { n1: "o1" } },
+    });
+  });
+
   test("does not change the session it is given", () => {
     const before = withCustomer();
     const copy = structuredClone(before);

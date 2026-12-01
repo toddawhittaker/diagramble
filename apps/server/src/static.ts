@@ -4,10 +4,21 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 /** Paths that are never a page: the API, the Canvas launch, and the built files. */
 const NOT_PAGES = ["/api", "/lti", "/assets"];
 
+/** The path as a client reads it: decoded and lower-cased, or null when it does not decode. */
+function readPath(request: FastifyRequest): string | null {
+  try {
+    return decodeURIComponent(request.url.split("?")[0] ?? "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 function isPageRequest(request: FastifyRequest): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (!(request.headers.accept?.includes("text/html") ?? false)) return false;
-  const pathname = request.url.split("?")[0] ?? "";
+  // `/API%2Fx` and `/Api/x` name the API to a client, so neither is a page.
+  const pathname = readPath(request);
+  if (pathname === null) return false;
   return !NOT_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 

@@ -643,7 +643,7 @@ describe("the account a launch signs in", () => {
     expect(passwordMethods).toEqual([{ kind: "password" }]);
   });
 
-  test("a launch ends the session the browser sent and makes a new one", async () => {
+  test("a launch makes a new session and leaves the one the browser sent to end at its limit", async () => {
     const accounts = await makeAccounts(testDb.db, ["sentbefore"]);
     const old = await sessionToken(testDb.db, accounts.sentbefore!, Date.now());
     const begun = await begin();
@@ -652,11 +652,11 @@ describe("the account a launch signs in", () => {
     expect(response.statusCode).toBe(303);
     const fresh = cookieOf(response, HTTPS_COOKIE)!.value;
     expect(fresh).not.toBe(old);
-    expect(await sessionFor(testDb.db, old, new Date())).toBeUndefined();
+    expect(await sessionFor(testDb.db, old, new Date())).toBeDefined();
     const now = await sessionFor(testDb.db, fresh, new Date());
     expect(now).toBeDefined();
     expect(now!.accountId).not.toBe(accounts.sentbefore!.accountId);
-    expect((await app.inject({ url: "/", headers: { cookie: `${HTTPS_COOKIE}=${old}` } })).statusCode).toBe(401);
+    await endSession(testDb.db, old);
   });
 
   test("a refused launch leaves the session the browser sent alone", async () => {
