@@ -281,7 +281,13 @@ allowlisted in `.gitleaks.toml`.
 
 ## Dependencies
 
-Dependabot checks the GitHub Actions and the root's npm packages monthly, and
-groups each one's updates into one pull request. The prototype's npm packages
+Dependabot checks the GitHub Actions, the root's npm packages and the Docker
+images monthly, and groups each one's updates into one pull request; npm major
+versions get a pull request of their own. It never proposes a major PostgreSQL
+version, because a new major cannot read the last one's data files and the image
+keeps them in a folder named for the version, so the new one would start an
+empty database beside the old. That upgrade is done by hand: dump the database,
+change the image in `compose.yaml` and CI's PostgreSQL service together, restore,
+and tell the deployment's operators, who run its nightly dump. The prototype's npm packages
 are left out, because the prototype is throwaway code. The lockfile is committed. No dependency may be under the
 GPL or the AGPL alone (SPEC.md section 1, "License").

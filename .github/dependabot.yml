@@ -1,7 +1,8 @@
 version: 2
 updates:
   # The root's npm packages are covered. The prototype's are left out: it is
-  # throwaway code (docs/WORKFLOW.md, "Dependencies").
+  # throwaway code (docs/WORKFLOW.md, "Dependencies"). Major versions get a pull
+  # request of their own, so one breaking change cannot hold up the routine updates.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -9,6 +10,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-major:
+        patterns: ["*"]
+        update-types: ["major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -24,6 +29,8 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+  # A major PostgreSQL version cannot read the last one's data files, so it is
+  # upgraded by hand with a dump and restore (docs/WORKFLOW.md, "Dependencies").
   - package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -31,3 +38,6 @@ updates:
     groups:
       docker-compose:
         patterns: ["*"]
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
