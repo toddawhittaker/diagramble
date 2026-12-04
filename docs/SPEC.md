@@ -14,7 +14,8 @@ Section 13 lists what was checked against it.
 
 Section 13 ends with every check that two Visible Analyst tutorials show, set against the
 rules here. Section 14.2 lists what was taken from Visible Analyst and what was left out,
-and section 14.3 lists the textbook's exercises the tool does not cover yet.
+and section 14.3 lists the textbook's exercises the tool does not cover yet. Section 15
+holds the security rules that cross features.
 
 Terms used throughout: a data flow diagram (DFD) shows processes, data stores, external
 entities and the data flowing between them. An entity relationship diagram (ERD) shows
@@ -45,19 +46,19 @@ this document wins. Section 14 lists the points still open.
 | Element identifiers | Made by whoever creates the item and carried in the creating command | See sections 3.2 and 4.1 |
 | Stack | TypeScript everywhere | One shared package holds the model and rules and runs in both browser and server |
 | Server framework | Fastify (MIT), with Zod for request checking | See section 12 |
-| Canvas launch | Our own thin layer for the Learning Tools Interoperability (LTI) 1.3 launch, built on `jose` (MIT), not on ltijs. The launch is critical, so it sits inside our own tests and security review. ltijs has one maintainer and brings its own Express app and database layer | The launch uses three routes, `/lti/login`, `/lti/launch` and `/lti/jwks`, whose names stay fixed because each Canvas developer key holds them. A deployment has one platform registration, read from seven settings set all together or not at all: `LTI_ISSUER`, `LTI_CLIENT_ID`, `LTI_DEPLOYMENT_ID`, `LTI_AUTH_URL`, `LTI_KEYS_URL`, `LTI_LAUNCH_ORIGINS` and `LTI_TOOL_KEY`. With none set the `/lti` routes do not exist, and with only some the server will not start. Diagramble always opens in a tab of its own, never in a frame, because a diagram needs the whole screen. The Canvas developer key sets each placement to open in a new tab. A login whose `Sec-Fetch-Dest` is `iframe` or `frame` is refused with status 400 and a page saying that Diagramble opens in its own tab. It stores no state, sets no cookie, and the log names `framed`. That page holds only the sentence, so any site may frame it. The login stores its state as a SHA-256 hash for 10 minutes, bound to the cookie `__Host-diagramble-lti-state`, which is `Secure`, `HttpOnly` and `SameSite=None`, because the platform's launch is a cross-site POST and a browser sends a Lax cookie only on a GET. It is not partitioned, and on `localhost` it has no prefix, as the session cookie does. A launch consumes the state once with its nonce. The launch's `Origin` must be the origin of `LTI_AUTH_URL` or one of `LTI_LAUNCH_ORIGINS`, the hosts the platform posts the launch from, never the app's own, because a real Canvas posts from the school's host (section 14.1). The token is then checked in this order: algorithm (RS256 only) and signature against the platform's key set, issuer, audience, expiry and issue time, nonce, deployment, message type, version, target link, subject, resource link and course. A launch with no course is refused. A launch never links to a password account: its sign-in method is (`lti`, the token's `iss`, its `sub`). Each launch writes the course to the `courses` table and the person's role, `student` or `instructor`, to `course_members`, refreshed every launch; nothing acts on the role yet. Each launch also stores the person's display name on the account, from the `name` claim or else the given and family names, cut to 200 characters, and replaces it on every launch, so a name changed in Canvas follows; a token with no name leaves the stored one as it is. The app shows the name as initials in the top bar, and `GET /api/me` serves it, with the login, to a signed-in session. A launch makes a new session and redirects to `/?course=<course ID>`, the course's ID in Diagramble. It does not end a session the browser already holds, because the cross-site POST does not carry the session's Lax cookie; that session ends at its 24-hour limit. Every refusal shows the same one-sentence page and the server's log names the reason; a key set that cannot be fetched is an outage, not a refusal of the person, so the launch answers 503 with the same page and the log names `keyset_unavailable`. The tool's RSA private key is `LTI_TOOL_KEY`, and `/lti/jwks` publishes its public key. See section 12 |
+| Canvas launch | Our own thin layer for the Learning Tools Interoperability (LTI) 1.3 launch, built on `jose` (MIT), not on ltijs. The launch is critical, so it sits inside our own tests and security review. ltijs has one maintainer and brings its own Express app and database layer | The launch uses three routes, `/lti/login`, `/lti/launch` and `/lti/jwks`, whose names stay fixed because each Canvas developer key holds them. A deployment has one platform registration, read from seven settings set all together or not at all: `LTI_ISSUER`, `LTI_CLIENT_ID`, `LTI_DEPLOYMENT_ID`, `LTI_AUTH_URL`, `LTI_KEYS_URL`, `LTI_LAUNCH_ORIGINS` and `LTI_TOOL_KEY`. With none set the `/lti` routes do not exist, and with only some the server will not start. Diagramble always opens in a tab of its own, never in a frame, because a diagram needs the whole screen. The Canvas developer key sets each placement to open in a new tab. A login whose `Sec-Fetch-Dest` is `iframe` or `frame` is refused with status 400 and a page saying that Diagramble opens in its own tab. It stores no state, sets no cookie, and the log names `framed`. That page holds only the sentence, so any site may frame it. The login stores its state as a SHA-256 hash for 10 minutes, bound to the cookie `__Host-diagramble-lti-state`, which is `Secure`, `HttpOnly` and `SameSite=None`, because the platform's launch is a cross-site POST and a browser sends a Lax cookie only on a GET. It is not partitioned, and on `localhost` it has no prefix, as the session cookie does. A launch consumes the state once with its nonce. The launch's `Origin` must be the origin of `LTI_AUTH_URL` or one of `LTI_LAUNCH_ORIGINS`, the hosts the platform posts the launch from, never the app's own, because a real Canvas posts from the school's host (section 14.1). The token is then checked in this order: algorithm (RS256 only) and signature against the platform's key set, issuer, audience, expiry and issue time, nonce, deployment, message type, version, target link, subject, resource link and course. A launch with no course is refused. A launch never links to a password account: its sign-in method is (`lti`, the token's `iss`, its `sub`). Each launch writes the course to the `courses` table and the person's role, `student` or `instructor`, to `course_members`, refreshed every launch. The session a launch makes records that course and role, and an instructor's access to the course's student work comes from it (section 15.3). When the administrator interface manages Canvas registrations, it refuses a second registration with an issuer already registered, and within one registration launches from different deployment IDs that carry the same context ID are the same course. A course is unique on its issuer and context ID, and an LTI sign-in method on its issuer and `sub`, which LTI Core requires to be unique within an issuer, so one registration per issuer keeps two schools' courses and accounts apart. Each launch also stores the person's display name on the account, from the `name` claim or else the given and family names, cut to 200 characters, and replaces it on every launch, so a name changed in Canvas follows; a token with no name leaves the stored one as it is. The app shows the name as initials in the top bar, and `GET /api/me` serves it, with the login, to a signed-in session. A launch makes a new session and redirects to `/?course=<course ID>`, the course's ID in Diagramble. It does not end a session the browser already holds, because the cross-site POST does not carry the session's Lax cookie; that session ends at its own limit (section 15.1). Every refusal shows the same one-sentence page and the server's log names the reason; a key set that cannot be fetched is an outage, not a refusal of the person, so the launch answers 503 with the same page and the log names `keyset_unavailable`. The tool's RSA private key is `LTI_TOOL_KEY`, and `/lti/jwks` publishes its public key. See section 12 |
 | Database access | Kysely (MIT), through the plain functions of `apps/server/src/projects/store.ts`, each of which takes a Kysely handle (a transaction is one too) | A project is stored as one JSON document, and its command log as rows of separate tables (section 3.6). A project-store interface waits for a possible desktop app, which could run the same code on SQLite in place of PostgreSQL (section 14.1). See section 12 |
 | AI models and agents | The Vercel AI SDK, package `ai` (Apache-2.0), for student-facing AI including agents (its tool-loop agent). Rule 1: use provider packages such as `@ai-sdk/anthropic` with the institution's own key, never bare model-name strings, which route through Vercel's hosted gateway. Rule 2: our server still builds the tool list for each request from the assistance level (section 7 item 4), and no AI model offered to a student can change the model (section 7 item 5). Rule 3: we log every step (section 7 item 7). The institution supplies and protects the provider key, and chooses a provider whose terms fit its data rules; Diagramble does not vet providers | See sections 7 and 12. No AI feature is built in Release 0 |
-| Deployment | One Docker image for the app, and a Docker Compose file that adds PostgreSQL | The image runs the server's TypeScript source on Node's type stripping and serves the web app's build behind the sign-in; the server migrates the database when it starts. The deployment's own reverse proxy ends the TLS connection, and only that proxy may reach the app's port, because the app trusts the proxy's `X-Forwarded-For` hop for the address that sign-in limits count. The settings are environment variables: `DATABASE_URL`, `APP_ORIGIN` (the app's exact origin, https except on `localhost`, from which the `Origin` check, the cookie's `Secure` attribute and the `Strict-Transport-Security` header come, never from the request), `PORT`, `TRUST_PROXY_HOPS` and `STATIC_DIR`. See section 12 |
-| Sign-in | A password, and the Canvas launch, from Release 0. A password works only for an account the administrator makes; nobody signs up with one. Until the administrator interface exists, a command run on the server makes these accounts. In Release 2, three more ways: OpenID Connect (OIDC), for school Google or Microsoft accounts; LDAP directories; and email magic links limited to an allow list of addresses or to allowed domains. The administrator sets up each one in the administrator interface. An account is kept separate from the ways of signing in to it, so that a way can be added without changing accounts. Each account stores one login, which names its export files (section 3.9) | A password sign-in lets a deployment collect feedback from people outside Canvas, such as faculty reviewing a preview, and it is the kind of sign-in the break-glass password uses ("Administration"). Accounts, sign-in methods and sessions are three tables. A method is keyed by its kind, issuer and subject, so a password is (`password`, empty, the username) and a Canvas launch (`lti`, the platform, the user). Passwords are stored as scrypt hashes (N = 2^15, r = 8, p = 3) in a string that names its own settings, so they can be raised later. Each attempt is counted before the password is checked, per username and per address, with one IPv6 /64 counting as one address, over a fixed 15-minute window. A username's replies slow from its 4th failure, by a second for each failure past 3 and at most 5, and after 10 failures it is refused until the window ends. An address slows from its 20th failure and is refused after 50, which leaves room for a computer lab behind one address. A success clears the username's count. The counts are kept in the server's memory, because a deployment runs one server process. Every failed sign-in gets the same sentence, so the reply never tells whether a username exists. A session is a cookie holding a random token. The database keeps only the token's SHA-256 hash, so a copy of the database opens no session. A session ends 24 hours after sign-in, whatever the person does, and every sign-in makes a new one. The cookie is `__Host-diagramble-session`, `Secure`, `HttpOnly`, `Path=/` and `SameSite=Lax`, with no `Domain`, whether a password or a launch made the session. Lax is enough for a launch, because the launch is a top-level navigation: the browser stores a cookie set in reply to it, and sends it on the redirect into the app and on every request after. The server command `account` makes a password account, sets its password, and disables or enables it; it generates a password and prints it once, or reads one of 15 to 128 characters from standard input. Administrators always need a second factor ("Administration"). For everyone else, the administrator decides for each way of signing in whether it needs a second factor, a passkey or an authenticator app. By default passwords, LDAP and magic links need one, once second factors exist in Release 1, because a password or an email account alone is weak, and OIDC does not, because the school's own provider enforces its own. The Canvas launch needs none from Diagramble, because Canvas sign-in usually requires one already |
+| Deployment | One Docker image for the app, and a Docker Compose file that adds PostgreSQL | The image runs the server's TypeScript source on Node's type stripping and serves the web app's build behind the sign-in; the server migrates the database when it starts. The deployment's own reverse proxy ends the TLS connection, and only that proxy may reach the app's port, because the app trusts the proxy's `X-Forwarded-For` hop for the address that sign-in limits count. The settings are environment variables: `DATABASE_URL`, `APP_ORIGIN` (the app's exact origin, https except on `localhost`, from which the `Origin` check, the cookie's `Secure` attribute and the `Strict-Transport-Security` header come, never from the request), `PORT`, `TRUST_PROXY_HOPS` and `STATIC_DIR`. Behind a tunnel, `TRUST_PROXY_HOPS` counts the tunnel connector and the reverse proxy exactly, and the operations document gives the value for that layout. No sign-in layer, such as Cloudflare Access, may sit in front of either host name, because it would block Canvas launches and MCP clients. Caching rules are in section 15.6. See section 12 |
+| Sign-in | A password, and the Canvas launch, from Release 0. A password works only for an account the administrator makes; nobody signs up with one. Until the administrator interface exists, a command run on the server makes these accounts. In Release 2, three more ways: OpenID Connect (OIDC), for school Google or Microsoft accounts; LDAP directories; and email magic links limited to an allow list of addresses or to allowed domains. The administrator sets up each one in the administrator interface. An account is kept separate from the ways of signing in to it, so that a way can be added without changing accounts. Each account stores one login, which names its export files (section 3.9) | A password sign-in lets a deployment collect feedback from people outside Canvas, such as faculty reviewing a preview, and it is the kind of sign-in the break-glass password uses ("Administration"). Accounts, sign-in methods and sessions are three tables. A method is keyed by its kind, issuer and subject, so a password is (`password`, empty, the username) and a Canvas launch (`lti`, the platform, the user). Passwords are stored as scrypt hashes (N = 2^15, r = 8, p = 3) in a string that names its own settings, so they can be raised later. Each attempt is counted before the password is checked, per username and per address, with one IPv6 /64 counting as one address, over a fixed 15-minute window. A username's replies slow from its 4th failure, by a second for each failure past 3 and at most 5, and after 10 failures it is refused until the window ends. An address slows from its 20th failure and is refused after 50, which leaves room for a computer lab behind one address. A success clears the username's count. These limits can slow people who share an address, such as a computer lab, but never end or refuse an existing signed-in session or a Canvas launch. The password form and `/lti/login` also count against one anonymous limit of 300 requests a minute per address (section 15.4). The counts are kept in the server's memory, because a deployment runs one server process. Every failed sign-in gets the same sentence, so the reply never tells whether a username exists. A session is a cookie holding a random token. The database keeps only the token's SHA-256 hash, so a copy of the database opens no session. A session ends 12 hours after sign-in or after 30 minutes with no request, whichever comes first, and every sign-in makes a new one (section 15.1). The cookie is `__Host-diagramble-session`, `Secure`, `HttpOnly`, `Path=/` and `SameSite=Lax`, with no `Domain`, whether a password or a launch made the session. Lax is enough for a launch, because the launch is a top-level navigation: the browser stores a cookie set in reply to it, and sends it on the redirect into the app and on every request after. The server command `account` makes a password account, sets its password, and disables or enables it; it generates a password and prints it once, or reads one of 15 to 128 characters from standard input. Administrators always need a second factor ("Administration"). For everyone else, the administrator decides for each way of signing in whether it needs a second factor, a passkey or an authenticator app. By default passwords, LDAP and magic links need one, once second factors exist in Release 1, because a password or an email account alone is weak, and OIDC does not, because the school's own provider enforces its own. The Canvas launch needs none from Diagramble, because Canvas sign-in usually requires one already |
 | Rule findings | Every rule of section 5 flags a problem in the problems panel and, by default, blocks nothing. A course's rule profile can turn a rule off, change its severity, or make it block a change | See section 5.1. The invariants of section 3.4 are always enforced, whatever the profile says |
 | Flow identity | Separate flow elements, each carrying a shared dictionary definition | See section 3.3 |
 | AI | Agent integration must be possible from the start | See section 7. No AI feature is built in Release 0 |
 | Accessibility | Essential. Students with disabilities must be able to do all their work. The target is the Web Content Accessibility Guidelines (WCAG) 2.2 Level AA | The keyboard outline of section 2 item 5 is the first step. Every screen is held to the target |
 | Screen sizes | The smallest supported screen is a tablet, 768 CSS pixels wide. Phones are not supported, and the web app does not reflow below 768 pixels | WCAG 2.2 criterion 1.4.10 (Reflow, at 320 pixels) is a known, deliberate exception to the Accessibility target. The Release 2 conformance report lists it |
-| Data retention | A requirement before Release 1's live course. An instructor can archive an old course, which makes it read-only for everyone while its students keep their projects. A retention policy decides how long logs, analytics, AI usage records, checkpoints and archived courses are kept before they are deleted. An account can be deleted | The default period is two years for every kind of record the policy covers: command logs and snapshots, analytics, AI usage records and logged AI exchanges, the request log of API keys, checkpoints, and archived courses. The system administrator can change it ("Administration" below). Periods are counted in years. A snapshot at the cut point keeps a project whole (section 3.6) |
-| Student records | Each institution that hosts Diagramble is responsible for its own compliance with the Family Educational Rights and Privacy Act (FERPA), the United States student privacy law, and for any agreements it needs | Access is a plain role check in the app: a student works on their own projects, an instructor can see the work of students in their courses, and the system administrator can see everything. What anyone actually sees is decided by which screens the app provides. Diagramble supplies what a host needs to comply: the retention settings and account deletion of "Data retention", the rules on the AI provider of section 7 item 7, and a data inventory in the operations document ("Administration") that says what is stored, where, and for how long |
-| Administration | An administrator interface, built in Release 1. Each deployment has one system administrator, above instructors. The administrator sets the data retention periods, manages Canvas platform registrations, and in Release 2 sets up the other ways of signing in ("Sign-in") | The first administrator is created by the first sign-in with a break-glass password: a password kept for emergencies, set when the deployment is installed. Administrators, and only administrators, must use a second factor, either a passkey or an authenticator app with time-based one-time codes. Text messages (SMS) are never offered, because they are easy to intercept. Backups, restore, monitoring, health checks and the data inventory of "Student records" are described in an operations document. The administrator interface shows their state, such as the server's status and when the last backup ran |
+| Data retention | A requirement before Release 1's live course. An instructor can archive an old course, which makes it read-only for everyone while its students keep their projects. A retention policy decides how long logs, analytics, AI usage records, checkpoints and archived courses are kept before they are deleted. An account can be deleted | The default period is two years for every kind of record the policy covers: command logs and snapshots, analytics, AI usage records and logged AI exchanges, the request log of API keys, checkpoints, and archived courses. The system administrator can change it ("Administration" below). Shortening a period never deletes anything at once: records the new period puts past their limit are deleted 30 days after the change, and before saving, the administrator interface shows how many of each kind will go and when. The change needs the step-up proof of section 15.2, and each deletion run writes an audit row (section 15.7). The audit log is kept under the same policy. Periods are counted in years. A snapshot at the cut point keeps a project whole (section 3.6) |
+| Student records | Each institution that hosts Diagramble is responsible for its own compliance with the Family Educational Rights and Privacy Act (FERPA), the United States student privacy law, and for any agreements it needs | Access is a plain role check in the app: a student works on their own projects, an instructor can see the work of students in a course only in a session launched from that course as an instructor (section 15.3), and the system administrator can see everything. An audit log records who opened whose work (section 15.7). What anyone actually sees is decided by which screens the app provides. Diagramble supplies what a host needs to comply: the retention settings and account deletion of "Data retention", the rules on the AI provider of section 7 item 7, and a data inventory in the operations document ("Administration") that says what is stored, where, and for how long |
+| Administration | An administrator interface, built in Release 1. Each deployment has one system administrator, above instructors. The administrator sets the data retention periods, manages Canvas platform registrations, and in Release 2 sets up the other ways of signing in ("Sign-in") | The first administrator is created by the first sign-in with a break-glass password: a password kept for emergencies, set when the deployment is installed. Administrators, and only administrators, must use a second factor, either a passkey or an authenticator app with time-based one-time codes. Text messages (SMS) are never offered, because they are easy to intercept. The actions that change who may sign in, or that delete student data, also need a recent second-factor proof (section 15.2). Backups, restore, monitoring, health checks and the data inventory of "Student records" are described in an operations document. The administrator interface shows their state, such as the server's status and when the last backup ran. What the operator is responsible for, and what a restore resets, is section 15.8 |
 | Host names | A deployment uses two host names, for example `app.diagramble.example.edu` for the app and `files.diagramble.example.edu` for users' files. Attachments are served only from the files host (section 10.7). The app's session cookie is host-only, with no `Domain` attribute, so the files host never receives it | The two hosts are the same site, so SameSite cookie rules do not protect the app from the files host. From Release 0, every request whose method is not GET, HEAD or OPTIONS must carry an `Origin` header equal to the app's origin. Anything else, including `Origin: null` or no `Origin` at all, is refused. This covers requests from people not yet signed in, the sign-in form included, so another site cannot sign a person in to an account of its choosing. Requests that prove themselves another way are not covered: `POST /lti/login` grants nothing, `POST /lti/launch` carries a signed token from the platform and has its own `Origin` rule ("Canvas launch"), and the MCP server's requests carry an API key. No page of the app may be framed (`frame-ancestors 'none'`), except the one sentence that refuses a framed launch ("Canvas launch"), so the password form never appears inside another site |
 | Symbol styles | Release 1 draws only the textbook's style: Gane and Sarson for data flow diagrams and the textbook's entity relationship notation | Two styles are planned for later: DeMarco and Yourdon for data flow diagrams, and the Unified Modeling Language (UML) class notation for data models. The instructor would choose one per Canvas course in the course settings of section 7 item 4 (section 14.1) |
 
@@ -475,7 +476,7 @@ app and the server never import each other.
 | `404 notFound` | An unknown project, or another account's, which answer alike | Stops |
 | `413 tooLarge` | The body is over 256 KB, or the document would pass 5 MB. The open and editing routes read at most 4 KB and answer 413 above it | Stops and says so |
 | `429 tooMany` with `Retry-After` | The account has spent its limit, which open, save and editing requests share | Holds, and sends again as for a 5xx |
-| `401` | The session ended (it lasts 24 hours) | Holds the queue and says to sign in again |
+| `401` | The session ended (section 15.1) | Holds the queue and says to sign in again |
 | `500 serverError`, or a network error | A fixed sentence is sent, never the internal error, which the server logs | Holds, and sends the same body again |
 
 Each refusal from these routes holds a `code` and a plain `message` with no names in it.
@@ -497,7 +498,7 @@ to whoever subscribes. The state is `saved`, `saving`, `offline`, `signedOut`,
 `readOnly`, `outOfSync`, `notFound` or `tooLarge`. On a network error, a 5xx or a 429 it
 sends the same body again after 1 second, doubling to at most 30 seconds, and at once when
 the browser reports it is online. On a 401 it holds the queue until the student has signed
-in again. A session that ends after 24 hours can therefore end mid-work, and the waiting
+in again. A session that reaches its 12-hour limit (section 15.1) can therefore end mid-work, and the waiting
 changes then need a fresh sign-in. After `idInUse`, the queue replaces every string value
 equal to a clashing id, in that command's `args` and in every later queued command, with a
 new id from the maker the app gives it (section 3.2), and reports the map `{ old: new }`
@@ -1167,6 +1168,19 @@ product vision.
    - Prompt and response text is logged for safety and debugging only. It is kept under
      the retention policy of section 1, "Data retention", and the app offers
      instructors no view of it.
+   - The administrator sets a monthly spending cap and a daily request limit for each
+     student. Every model call checks both just before it starts and is refused once
+     either is spent. A call whose reply carries no usage figures, or that is
+     interrupted, is counted at its largest possible cost. The cap is a budget, not a
+     guarantee, because calls already running may finish past it; the spending limit
+     set at the provider is the hard stop, and the administrator documentation says so.
+     One student's script must not be able to run up the school's bill.
+   - The provider key is write-only: the interface shows only whether one is set. It is
+     saved together with the provider's address, and changing the address clears the
+     key, so a hijacked administrator session cannot send the school's key to a server
+     of its choosing.
+   - The student's own text goes into the prompt inside clear markers that tell the
+     model to treat it as data, never as instructions.
 8. **The AI behaves as a tutor.** At level 2 it never names a missing element. Help covers
    only work the student has already done. The student sees what was used for each
    reply. Each reply comes in a fixed structure that the server checks before showing it.
@@ -1184,6 +1198,23 @@ agents are for instructors only, and no agent ever reaches a student's project.
   the server keeps only a hash of it. Each key acts as its owner and reaches only its
   owner's own projects. Every request is logged against the key. Only an instructor can
   make a key.
+- **A key expires.** A key lasts 30 or 90 days, 90 by default, and has no "never".
+  Renewing it restarts its period and keeps its secret. Making, renewing and revoking
+  happen only in a signed-in browser, never with a key. A password account with a second
+  factor makes the step-up proof of section 15.2 to make or renew a key. Keys sit in
+  agent configuration files, which leak more often than browser cookies, so a key's
+  life is bounded.
+- **A key follows its owner's role.** A key works only while its owner is enabled and
+  holds an instructor role in at least one course that is not archived, or is an
+  administrator, checked each time it is used. Disabling or deleting the owner revokes
+  every key at once, and so does a restore (section 15.8).
+- **A key never reaches the rest of the system.** A test pins a never list: a key cannot
+  reach accounts, roles, sessions, keys, settings, Canvas registrations, the audit log,
+  or any project but its owner's own.
+- **The MCP server accepts only these keys.** It serves no OAuth discovery documents and
+  answers a missing key with `401` and `WWW-Authenticate: Bearer`. It refuses any
+  `Origin` other than the app's own, and refuses a JSON-RPC batch, so each tool call is
+  one request and counts against the owner's request limit (section 1, "Saving").
 - **The tools are the commands and queries of section 4,** offered as MCP tools as items
   1 and 2 above describe, plus making a project, saving a project as a starter case
   (section 3.8) and exporting a project file (section 3.9).
@@ -2308,3 +2339,158 @@ tool's reach, but these are left for now:
 
 Three exercises cannot be done as printed, because of errors in the textbook: exercises
 K and L of Chapter 9 and exercise J of Chapter 10.
+
+## 15. Security rules
+
+This section holds the security rules that cross features. Rules that belong to one
+feature stay with it: the Canvas launch, sign-in and host names in section 1, saving in
+section 3.9, the AI gateway in section 7 item 7, API keys in section 7.1, and attachments
+in section 10.7. Diagramble runs no student code and serves no student web app, so its
+rules guard accounts, students' work, keys and the school's AI bill.
+
+### 15.1 Sessions
+
+- A session ends 12 hours after sign-in or after 30 minutes with no request, whichever
+  comes first. These are the figures of NIST SP 800-63B for authenticator assurance level
+  2. Students use shared lab computers, and a long session left in a closed tab is the
+  likeliest way one student reaches another's work.
+- An open, visible tab keeps its session alive: the editing tab's heartbeat counts
+  (section 3.9), and a read-only tab sends a plain keep-alive request once a minute while
+  visible. Only closed or sleeping tabs time out. A Canvas student signs in again with one
+  launch, and the save queue holds waiting changes through a `401` (section 3.9).
+- The session ID is replaced when the person passes a second factor and on every step-up
+  proof (section 15.2), and the old ID stops working at once.
+- Changing an account's password, second factor or sign-in methods, or disabling it,
+  ends every session of that account. Making a session checks the account's credential
+  state in the same transaction that writes the session, so a sign-in that read the old
+  password cannot outlive the change.
+- Every one-time token, such as the break-glass first sign-in and Release 2's magic
+  links, is claimed atomically and works exactly once.
+
+### 15.2 Step-up for administrator actions
+
+These actions need a second-factor proof made in the same session within the last 30
+minutes. The window counts from the proof, not from activity, so a busy hijacked session
+cannot extend it:
+
+- adding or removing an administrator;
+- disabling, enabling or deleting an account, or resetting another person's password or
+  second factor;
+- adding, changing or removing a Canvas registration, or any sign-in method setting;
+- changing a retention period (section 1, "Data retention");
+- changing the AI provider, its key or its spending cap (section 7 item 7).
+
+Revealing or exporting anything that unlocks every student's data asks for a proof every
+time, with no window. A stolen administrator cookie therefore cannot change who may sign
+in or delete student data.
+
+### 15.3 Instructor access to student work
+
+A session records the course and role of the launch that made it. An instructor sees a
+course's student work only in a session made by a launch from that course with an
+instructor role, and the check runs on every request. The system administrator sees
+everything, and an API key never reaches student work (section 7.1).
+
+Canvas decides who teaches a course, and Diagramble keeps no copy of the class list
+(section 1, "Grading"), so a role recorded at some earlier launch is never trusted on its
+own: an instructor removed in Canvas would keep it for good. Tying access to the
+session's own launch bounds that to the session's 12 hours. An instructor of several
+sections launches from each section to see its work.
+
+### 15.4 Anonymous requests
+
+`/lti/login` and the password form count against one limit of 300 requests a minute per
+address, with one IPv6 /64 as one address, kept in the server's memory. That leaves room
+for a lab of 40 launching at once through one address, and stops a flood from growing the
+login-state table. The sign-in limits never affect an existing session or a Canvas launch
+(section 1, "Sign-in"). There is no site-wide limit on password sign-ins, because it would
+let an outsider lock out the administrator's break-glass account.
+
+### 15.5 Outbound requests
+
+Every call the server makes to another server has a row in one table in code, giving
+where its address comes from, the credential it may carry, its timeout and its largest
+accepted response. Calls that carry a credential verify TLS and never follow redirects.
+
+| Caller | Where the address comes from | Release |
+| --- | --- | --- |
+| Canvas key set (JWKS) | The registration's key-set address | 0 |
+| Canvas roster (NRPS) | The launch's roster claim | 2 |
+| AI provider | The administrator's provider settings | 2 |
+| Email, for magic links | The mail settings | 2 |
+
+The roster address must share an origin with the registration's Canvas addresses before a
+token is requested or sent, and every page of the roster must belong to the launched
+course. The address arrives inside the launch, so without that check a bad claim could
+send the tool's Canvas token to another server. The time and size limits keep a slow
+server from tying up the one server process.
+
+### 15.6 Caching
+
+Every response that depends on who is signed in, every `/api/` and `/lti/` response, and
+every attachment from the files host carries `Cache-Control: no-store`. Only the web
+build's fingerprinted files under `/assets/` may be stored by a shared cache. A server
+test pins this, and the deployment's smoke test confirms through the real edge, such as a
+Cloudflare Tunnel, that a personal response is not served from the edge's cache. A shared
+cache that served one student's project to the next is the costliest mistake an edge can
+make.
+
+### 15.7 Audit log
+
+The server writes an audit row for:
+
+- sign-ins, failed sign-ins and launches;
+- accounts made, disabled, enabled or deleted, and second factors added or reset;
+- administrators added or removed;
+- API keys made, renewed or revoked;
+- every change made in the administrator interface;
+- course archiving;
+- each retention deletion run, with counts and never contents;
+- restores (section 15.8);
+- each time an instructor or administrator opens a student's work.
+
+A row holds the time, the actor, the API key if one was used, the action, the target, the
+address and a request ID that also appears on that request's log lines, so the two can be
+joined. It never holds a password, token, key or project contents. Administrator changes,
+key changes and second-factor resets write their row in the same transaction as the
+action, and the action does not happen if the row cannot be written. The app never
+changes an audit row; only the retention job deletes rows, under the retention policy
+(section 1, "Data retention"). The administrator interface shows the log. A school
+answering a student-records question, or looking into a stolen key, needs to know who saw
+or changed what.
+
+### 15.8 Operator duties and restores
+
+Diagramble does not encrypt its data itself. The operator of a deployment:
+
+- puts the database volume and its backups on encrypted storage;
+- keeps backups of the whole server off the host;
+- watches that the server is up, and collects its logs centrally.
+
+Diagramble's part is to write its logs to standard output and its security events to the
+audit log, with no secrets. The operations document says all of this.
+
+The documented restore step ends every session, revokes every API key and voids every
+unclaimed one-time token in the restored data before the server starts, and records the
+backup's date, because a restore would otherwise bring back keys revoked for leaking.
+Administrators then see a notice naming that date and listing every administrator and
+disabled account, so they can re-apply changes made after it. The notice stays until an
+administrator dismisses it, and the dismissal is audited. Rolling the whole server back at
+the hypervisor runs none of this, so after such a rollback the operator reviews API keys
+and administrators by hand, as the operations document says.
+
+### 15.9 Vulnerability response
+
+When a critical or actively exploited vulnerability affects something Diagramble ships or
+runs on (Node, PostgreSQL, the npm dependencies, the base image), the maintainer decides
+what to do within one business day and patches or mitigates within 72 hours, or records
+why not. The administrator interface and the image's labels show the running versions of
+Diagramble, Node and PostgreSQL. Images are published only from `main`.
+
+### 15.10 Authorization tests
+
+Every route that reads or changes a project, an account or a setting has a test for each
+kind of caller: signed out, the owner, another student, an instructor of the course, an
+instructor of another course, an administrator and a valid API key. The tests use real IDs
+that belong to another user, because made-up IDs prove only that a missing record answers
+`404`, while real ones prove the role check.
