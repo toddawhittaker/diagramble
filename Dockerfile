@@ -4,7 +4,7 @@
 
 # Stage 1: build the web app, from the root lockfile with every dependency, development included.
 # Every workspace's package.json is copied so that `npm ci` can check the lockfile.
-FROM node:26.13.1-slim AS web
+FROM node:26.15.1-slim AS web
 WORKDIR /build
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/server/package.json apps/server/
@@ -21,7 +21,7 @@ COPY apps/web/ apps/web/
 RUN npm run build --workspace @diagramble/web
 
 # Stage 2: install only what the server needs at run time.
-FROM node:26.13.1-slim AS deps
+FROM node:26.15.1-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
@@ -34,7 +34,7 @@ RUN npm ci --omit=dev --workspace @diagramble/server
 
 # Stages 3 and 4: the mock LTI platform for the trial. Its flags follow the image name on the command line,
 # for example `docker run <image> --tool-url https://app.example.edu`.
-FROM node:26.13.1-slim AS mock-lti-deps
+FROM node:26.15.1-slim AS mock-lti-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
@@ -45,7 +45,7 @@ COPY packages/model/package.json packages/model/
 COPY packages/rules/package.json packages/rules/
 RUN npm ci --omit=dev --workspace @diagramble/mock-lti
 
-FROM node:26.13.1-slim AS mock-lti
+FROM node:26.15.1-slim AS mock-lti
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=mock-lti-deps /app/node_modules ./node_modules
@@ -57,7 +57,7 @@ EXPOSE 4000
 ENTRYPOINT ["node", "src/main.ts"]
 
 # Stage 5: the app's runtime. Node runs the TypeScript source directly (type stripping).
-FROM node:26.13.1-slim AS app
+FROM node:26.15.1-slim AS app
 ENV NODE_ENV=production \
     STATIC_DIR=/app/static
 WORKDIR /app
