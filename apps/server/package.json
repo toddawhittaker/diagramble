@@ -12,18 +12,18 @@
     "@diagramble/cases": "*",
     "@diagramble/model": "*",
     "@diagramble/rules": "*",
-    "@fastify/cookie": "11.1.5",
+    "@fastify/cookie": "11.1.6",
     "@fastify/formbody": "9.0.2",
     "@fastify/static": "11.0.0",
-    "fastify": "5.12.8",
-    "jose": "6.2.18",
-    "kysely": "0.29.9",
+    "fastify": "5.12.10",
+    "jose": "6.3.1",
+    "kysely": "0.29.10",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@diagramble/mock-lti": "*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/pg": "8.23.1"
   }
 }
